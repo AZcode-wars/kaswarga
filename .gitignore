@@ -38,6 +38,10 @@ yarn-error.log*
 /public/uploads/
 .playwright-mcp/
 
+# local agent skills & docs
+.agents/
+.docs/
+
 # vercel
 .vercel
 
