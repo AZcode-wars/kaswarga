@@ -4,7 +4,7 @@ import {
   SourceBucket,
   TopupChannel,
   TopupStatus,
-} from '@prisma/client';
+} from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
 import { getPatrolDateWIB, getWibHour } from '@/lib/patrol-date';

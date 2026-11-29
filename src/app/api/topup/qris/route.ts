@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { TopupChannel, TopupStatus } from '@prisma/client';
+import { TopupChannel, TopupStatus } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { createDynamicQrisCharge } from '@/lib/payment-gateway';

@@ -16,6 +16,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
     "html5-qrcode": "^2.3.8",
     "jose": "^6.2.18",
     "lucide-react": "^1.84.0",

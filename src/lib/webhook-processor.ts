@@ -1,4 +1,4 @@
-import { TopupStatus } from '@prisma/client';
+import { TopupStatus } from '@/generated/prisma';
 import { prisma } from './prisma';
 import {
   getPaymentGatewayMode,

@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '@/generated/prisma';
 import { prisma } from './prisma';
 import { getPatrolDateWIB } from './patrol-date';
 

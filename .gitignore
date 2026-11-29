@@ -42,6 +42,9 @@ yarn-error.log*
 .agents/
 .docs/
 
+# generated prisma client
+/src/generated/prisma/
+
 # vercel
 .vercel
 

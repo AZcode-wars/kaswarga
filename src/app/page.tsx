@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '@/generated/prisma';
 import { getSession } from '@/lib/auth';
 
 async function HomeRedirect(): Promise<never> {

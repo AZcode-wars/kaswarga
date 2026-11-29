@@ -4,7 +4,7 @@ import {
   SourceBucket,
   TopupChannel,
   TopupStatus,
-} from '@prisma/client';
+} from '@/generated/prisma';
 import { prisma } from './prisma';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;

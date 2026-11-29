@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { LedgerType, SourceBucket, UserRole } from '@prisma/client';
+import { LedgerType, SourceBucket, UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { getKasSummary } from '@/lib/ledger';
