@@ -1,0 +1,1005 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  AlertCircle,
+  Banknote,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Home,
+  LogOut,
+  Printer,
+  RotateCcw,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import KasTransparencyCard, {
+  KasEntryItem,
+  KasSummaryData,
+} from '@/components/KasTransparencyCard';
+import ChangePinCard from '@/components/ChangePinCard';
+
+interface House {
+  id: string;
+  houseNumber: string;
+  ownerName: string;
+  qrToken: string;
+  activeBalance: number;
+  dailyRate: number;
+  users: { id: string; name: string; phone: string; role: string }[];
+}
+
+interface PatrolUser {
+  id: string;
+  name: string;
+  phone: string;
+  role: string;
+  house: { houseNumber: string } | null;
+}
+
+interface Schedule {
+  id: string;
+  patrolDate: string;
+  userId: string;
+  user: PatrolUser;
+}
+
+interface ManagedUser {
+  id: string;
+  name: string;
+  phone: string;
+  role: 'WARGA' | 'RONDA' | 'BENDAHARA';
+  houseId: string | null;
+  house: { houseNumber: string } | null;
+}
+
+type TabKey = 'houses' | 'cash' | 'schedules' | 'print' | 'kas' | 'accounts';
+
+export default function BendaharaClient({ userName }: { userName: string }) {
+  const router = useRouter();
+  const [tab, setTab] = useState<TabKey>('houses');
+  const [houses, setHouses] = useState<House[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [patrolUsers, setPatrolUsers] = useState<PatrolUser[]>([]);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  // Form tambah rumah
+  const [houseNumber, setHouseNumber] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [phone, setPhone] = useState('');
+
+  // Form setoran tunai
+  const [cashHouseId, setCashHouseId] = useState('');
+  const [cashAmount, setCashAmount] = useState('5000');
+
+  // Form jadwal ronda
+  const [scheduleDate, setScheduleDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
+  const [scheduleUserId, setScheduleUserId] = useState('');
+
+  // Buku Kas (Double-Bucket Ledger), Payout PG & Pengeluaran
+  const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
+  const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutBank, setPayoutBank] = useState('BRI Kas RT 01');
+  const [expenseSource, setExpenseSource] = useState<'CASH_HAND' | 'DIGITAL_PG'>(
+    'CASH_HAND'
+  );
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseDesc, setExpenseDesc] = useState('');
+  const [expenseFile, setExpenseFile] = useState<File | null>(null);
+
+  // Manajemen Akun Pengguna
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserRole, setNewUserRole] = useState<'WARGA' | 'RONDA' | 'BENDAHARA'>('WARGA');
+  const [newUserHouseId, setNewUserHouseId] = useState('');
+  const [newUserPin, setNewUserPin] = useState('123456');
+
+  async function loadHouses() {
+    const res = await fetch('/api/houses');
+    if (res.ok) {
+      const data = await res.json();
+      setHouses(data.houses);
+      if (data.houses.length > 0 && !cashHouseId) {
+        setCashHouseId(data.houses[0].id);
+      }
+    }
+  }
+
+  async function loadSchedules() {
+    const res = await fetch('/api/schedules');
+    if (res.ok) {
+      const data = await res.json();
+      setSchedules(data.schedules);
+      setPatrolUsers(data.users);
+      if (data.users.length > 0 && !scheduleUserId) {
+        setScheduleUserId(data.users[0].id);
+      }
+    }
+  }
+
+  async function loadKas() {
+    const res = await fetch('/api/kas/summary');
+    if (res.ok) {
+      const data = await res.json();
+      setKasSummary(data.summary);
+      setKasEntries(data.entries);
+    }
+  }
+
+  async function loadUsers() {
+    const res = await fetch('/api/users');
+    if (res.ok) {
+      const data = await res.json();
+      setManagedUsers(data.users);
+    }
+  }
+
+  useEffect(() => {
+    loadHouses();
+    loadSchedules();
+    loadKas();
+    loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/login');
+    router.refresh();
+  }
+
+  async function handleAddHouse(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const res = await fetch('/api/houses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ houseNumber, ownerName, phone }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal menambah rumah.');
+      return;
+    }
+    setMessage(`Rumah ${data.house.houseNumber} berhasil ditambahkan.`);
+    setHouseNumber('');
+    setOwnerName('');
+    setPhone('');
+    await loadHouses();
+    await loadSchedules();
+  }
+
+  async function handleCashTopup(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const res = await fetch('/api/topup/cash', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        houseId: cashHouseId,
+        amount: cashAmount,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal mencatat setoran tunai.');
+      return;
+    }
+    setMessage(
+      `Setoran tunai Rp ${Number(cashAmount).toLocaleString('id-ID')} untuk rumah ${data.house.houseNumber} berhasil.`
+    );
+    await loadHouses();
+  }
+
+  async function handleAddSchedule(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const res = await fetch('/api/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patrolDate: scheduleDate,
+        userId: scheduleUserId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal menambah jadwal.');
+      return;
+    }
+    setMessage('Jadwal ronda berhasil ditambahkan.');
+    await loadSchedules();
+  }
+
+  async function handleDeleteSchedule(id: string) {
+    setError('');
+    setMessage('');
+    const res = await fetch(`/api/schedules?id=${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await loadSchedules();
+    }
+  }
+
+  async function handlePayoutPg(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const res = await fetch('/api/kas/payout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: payoutAmount, bankInfo: payoutBank }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Payout gagal.');
+      return;
+    }
+    setMessage(
+      `Payout PG Rp ${Number(payoutAmount).toLocaleString('id-ID')} berhasil dicatat.`
+    );
+    setPayoutAmount('');
+    await loadKas();
+  }
+
+  async function handleAddExpense(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const formData = new FormData();
+    formData.append('sourceBucket', expenseSource);
+    formData.append('amount', expenseAmount);
+    formData.append('description', expenseDesc);
+    if (expenseFile) {
+      formData.append('receipt', expenseFile);
+    }
+
+    const res = await fetch('/api/kas/expense', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal mencatat pengeluaran.');
+      return;
+    }
+    setMessage(
+      `Pengeluaran Rp ${Number(expenseAmount).toLocaleString('id-ID')} berhasil dicatat.`
+    );
+    setExpenseAmount('');
+    setExpenseDesc('');
+    setExpenseFile(null);
+    await loadKas();
+  }
+
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: newUserName,
+        phone: newUserPhone,
+        role: newUserRole,
+        houseId: newUserRole === 'WARGA' ? newUserHouseId : null,
+        pin: newUserPin,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal membuat akun baru.');
+      return;
+    }
+    setMessage(`Akun ${data.user.name} (${data.user.role}) berhasil dibuat.`);
+    setNewUserName('');
+    setNewUserPhone('');
+    setNewUserPin('123456');
+    await loadUsers();
+    await loadSchedules();
+  }
+
+  async function handleResetUserPin(userId: string, userLabel: string) {
+    setError('');
+    setMessage('');
+    const res = await fetch(`/api/users/${userId}/reset-pin`, {
+      method: 'POST',
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal mereset PIN.');
+      return;
+    }
+    setMessage(`PIN untuk ${userLabel} berhasil direset ke ${data.resetPin}.`);
+  }
+
+  return (
+    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24 print:bg-white print:pb-0">
+      {/* Header */}
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur print:hidden">
+        <div>
+          <h1 className="text-base font-bold text-slate-950">
+            Dashboard Bendahara
+          </h1>
+          <p className="text-xs text-slate-600">{userName}</p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('accounts');
+              loadUsers();
+            }}
+            className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'accounts'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Akun</span>
+          </button>
+          <button
+            onClick={handleLogout}
+            aria-label="Keluar dari akun"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="space-y-4 p-4 print:p-0">
+        {message && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900 print:hidden"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{message}</span>
+          </div>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-900 print:hidden"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* TAB 1: Data Rumah */}
+        {tab === 'houses' && (
+          <div className="space-y-4">
+            <form
+              onSubmit={handleAddHouse}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-slate-950">
+                  Tambah Rumah Baru
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Saldo awal Rp 0 &amp; tarif default Rp 1.000/malam (diatur
+                  mandiri oleh warga). Isi saldo lewat tab{' '}
+                  <strong>Tunai</strong>.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nomor Rumah / Blok <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: C-01"
+                  value={houseNumber}
+                  onChange={(e) => setHouseNumber(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nama Kepala Keluarga <span className="text-red-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Keluarga Budi"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nomor HP Warga (Opsional)
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Contoh: 081234567890"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Jika diisi, otomatis dibuatkan akun login Warga dengan PIN
+                  default <strong>123456</strong>.
+                </p>
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+              >
+                Simpan Rumah
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-slate-950">
+                Daftar Rumah ({houses.length})
+              </h2>
+              {houses.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-sm"
+                >
+                  <div>
+                    <p className="font-bold text-slate-950">
+                      {h.houseNumber} — {h.ownerName}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                      Saldo:{' '}
+                      <strong className="text-slate-900">
+                        Rp {h.activeBalance.toLocaleString('id-ID')}
+                      </strong>{' '}
+                      • Tarif: Rp {h.dailyRate.toLocaleString('id-ID')}/malam
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 bg-white p-1">
+                    <QRCodeSVG value={h.qrToken} size={48} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: Setoran Tunai Warga */}
+        {tab === 'cash' && (
+          <form
+            onSubmit={handleCashTopup}
+            className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+          >
+            <div>
+              <h2 className="text-base font-bold text-slate-950">
+                Terima Setoran Tunai Warga
+              </h2>
+              <p className="text-xs text-slate-600">
+                Uang tunai dicatat ke dompet warga dan langsung siap dipindai
+                petugas ronda malam ini.
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Pilih Rumah
+              </label>
+              <select
+                value={cashHouseId}
+                onChange={(e) => setCashHouseId(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {houses.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.houseNumber} — {h.ownerName} (Saldo: Rp{' '}
+                    {h.activeBalance.toLocaleString('id-ID')})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Nominal Setoran (Rp)
+              </label>
+              <input
+                type="number"
+                step="500"
+                min="500"
+                value={cashAmount}
+                onChange={(e) => setCashAmount(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+            >
+              Aktifkan Saldo Tunai
+            </button>
+          </form>
+        )}
+
+        {/* TAB 3: Jadwal Ronda */}
+        {tab === 'schedules' && (
+          <div className="space-y-4">
+            <form
+              onSubmit={handleAddSchedule}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <div>
+                <h2 className="text-base font-bold text-slate-950">
+                  Atur Jadwal Ronda
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Akses Mode Ronda akan terbuka otomatis bagi warga yang
+                  terjadwal pada tanggal tersebut.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Tanggal Malam Ronda
+                </label>
+                <input
+                  type="date"
+                  value={scheduleDate}
+                  onChange={(e) => setScheduleDate(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Warga / Petugas Piket
+                </label>
+                <select
+                  value={scheduleUserId}
+                  onChange={(e) => setScheduleUserId(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {patrolUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}{' '}
+                      {u.house ? `(${u.house.houseNumber})` : '(Petugas)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+              >
+                Tambahkan ke Jadwal
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-slate-950">
+                Jadwal Terdaftar ({schedules.length})
+              </h2>
+              {schedules.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-sm"
+                >
+                  <div>
+                    <p className="font-bold text-slate-950 tabular-nums">
+                      {s.patrolDate.slice(0, 10)}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      {s.user.name}{' '}
+                      {s.user.house ? `(${s.user.house.houseNumber})` : ''}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteSchedule(s.id)}
+                    aria-label={`Hapus jadwal ${s.user.name}`}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: Cetak Stiker QR */}
+        {tab === 'print' && (
+          <div className="space-y-4">
+            <button
+              onClick={() => window.print()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 print:hidden"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Cetak Semua Stiker QR (PDF / Printer)</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-3 print:grid-cols-3">
+              {houses.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex break-inside-avoid flex-col items-center rounded-xl border-2 border-dashed border-slate-800 bg-white p-4 text-center"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                    Jimpitan KasWarga
+                  </p>
+                  <p className="mb-2 text-lg font-extrabold text-slate-950">
+                    Rumah {h.houseNumber}
+                  </p>
+                  <QRCodeSVG value={h.qrToken} size={116} />
+                  <p className="mt-2 text-xs font-semibold text-slate-900">
+                    {h.ownerName}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[9px] text-slate-500">
+                    {h.qrToken}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: Buku Kas, Payout PG & Pengeluaran */}
+        {tab === 'kas' && (
+          <div className="space-y-4">
+            {kasSummary && (
+              <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
+            )}
+
+            {/* Form Payout PG dengan Guardrail */}
+            <form
+              onSubmit={handlePayoutPg}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-slate-950">
+                  Pencairan Dana PG (Mock)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Maksimal cairkan Kas Sah di PG:{' '}
+                  <strong className="text-slate-950 tabular-nums">
+                    Rp{' '}
+                    {(kasSummary?.availableKas.digitalPg ?? 0).toLocaleString(
+                      'id-ID'
+                    )}
+                  </strong>
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nominal Payout (Rp)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Contoh: 5000"
+                  value={payoutAmount}
+                  onChange={(e) => setPayoutAmount(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Rekening Tujuan RT
+                </label>
+                <input
+                  type="text"
+                  value={payoutBank}
+                  onChange={(e) => setPayoutBank(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                Cairkan dari PG
+              </button>
+            </form>
+
+            {/* Form Catat Pengeluaran Kas + Foto Nota */}
+            <form
+              onSubmit={handleAddExpense}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <h2 className="text-sm font-bold text-slate-950">
+                Catat Pengeluaran Kas RT
+              </h2>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Sumber Dana
+                </label>
+                <select
+                  value={expenseSource}
+                  onChange={(e) =>
+                    setExpenseSource(
+                      e.target.value as 'CASH_HAND' | 'DIGITAL_PG'
+                    )
+                  }
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="CASH_HAND">
+                    Cash di Bendahara (Tersedia: Rp{' '}
+                    {(kasSummary?.availableKas.cashHand ?? 0).toLocaleString(
+                      'id-ID'
+                    )}
+                    )
+                  </option>
+                  <option value="DIGITAL_PG">
+                    Digital PG (Tersedia: Rp{' '}
+                    {(kasSummary?.availableKas.digitalPg ?? 0).toLocaleString(
+                      'id-ID'
+                    )}
+                    )
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nominal Pengeluaran (Rp)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Contoh: 15000"
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Keterangan Keperluan
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Beli kopi & gorengan pos ronda"
+                  value={expenseDesc}
+                  onChange={(e) => setExpenseDesc(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Foto Nota / Struk (Opsional, max 5 MB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setExpenseFile(e.target.files?.[0] ?? null)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                Simpan Pengeluaran
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* TAB 6 (Header): Manajemen Akun & Ganti PIN */}
+        {tab === 'accounts' && (
+          <div className="space-y-4">
+            <form
+              onSubmit={handleCreateUser}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <div className="flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-slate-700" />
+                <h2 className="text-sm font-bold text-slate-950">
+                  Buat Akun Pengguna Baru
+                </h2>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nama Lengkap
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Ibu Dewi"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nomor HP (untuk Login)
+                </label>
+                <input
+                  type="tel"
+                  placeholder="0812xxxxxxxx"
+                  value={newUserPhone}
+                  onChange={(e) => setNewUserPhone(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Peran (Role)
+                </label>
+                <select
+                  value={newUserRole}
+                  onChange={(e) =>
+                    setNewUserRole(
+                      e.target.value as 'WARGA' | 'RONDA' | 'BENDAHARA'
+                    )
+                  }
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="WARGA">Warga (Terhubung ke Rumah)</option>
+                  <option value="RONDA">Petugas Ronda Khusus</option>
+                  <option value="BENDAHARA">Bendahara / Admin RT</option>
+                </select>
+              </div>
+              {newUserRole === 'WARGA' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Pilih Rumah
+                  </label>
+                  <select
+                    value={newUserHouseId}
+                    onChange={(e) => setNewUserHouseId(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  >
+                    <option value="">-- Pilih Rumah --</option>
+                    {houses.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.houseNumber} — {h.ownerName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  PIN Awal (min. 6 karakter)
+                </label>
+                <input
+                  type="text"
+                  minLength={6}
+                  value={newUserPin}
+                  onChange={(e) => setNewUserPin(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                Buat Akun
+              </button>
+            </form>
+
+            <ChangePinCard />
+
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-slate-950">
+                Daftar Akun ({managedUsers.length})
+              </h2>
+              {managedUsers.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-sm"
+                >
+                  <div>
+                    <p className="font-bold text-slate-950">{u.name}</p>
+                    <p className="text-xs text-slate-600">
+                      {u.phone} • {u.role}
+                      {u.house ? ` (${u.house.houseNumber})` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleResetUserPin(u.id, u.name)}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset PIN</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi Bendahara"
+        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white px-1.5 py-1.5 print:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setTab('houses')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+            tab === 'houses'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Home className="h-4 w-4" />
+          <span>Rumah</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('cash')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+            tab === 'cash'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Banknote className="h-4 w-4" />
+          <span>Tunai</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('schedules')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+            tab === 'schedules'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <CalendarDays className="h-4 w-4" />
+          <span>Jadwal</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('print')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+            tab === 'print'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Printer className="h-4 w-4" />
+          <span>Cetak QR</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('kas');
+            loadKas();
+          }}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+            tab === 'kas'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" />
+          <span>Buku Kas</span>
+        </button>
+      </nav>
+    </div>
+  );
+}

@@ -1,0 +1,578 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Home,
+  LogOut,
+  QrCode,
+  ShieldAlert,
+  SlidersHorizontal,
+  Wallet,
+} from 'lucide-react';
+import KasTransparencyCard, {
+  KasEntryItem,
+  KasSummaryData,
+} from '@/components/KasTransparencyCard';
+import ChangePinCard from '@/components/ChangePinCard';
+
+interface PatrolHistoryItem {
+  id: string;
+  patrolDate: string;
+  amountCollected: number;
+  notes: string | null;
+  scannedAt: string;
+  patrolUserName: string;
+}
+
+interface TopupHistoryItem {
+  id: string;
+  amount: number;
+  channel: string;
+  status: string;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+interface WargaClientProps {
+  userName: string;
+  canPatrolToday: boolean;
+  house: {
+    id: string;
+    houseNumber: string;
+    ownerName: string;
+    activeBalance: number;
+    dailyRate: number;
+  } | null;
+  patrolHistory: PatrolHistoryItem[];
+  topupHistory: TopupHistoryItem[];
+}
+
+type WargaTab = 'home' | 'topup' | 'kas';
+
+export default function WargaClient({
+  userName,
+  canPatrolToday,
+  house,
+  patrolHistory,
+  topupHistory,
+}: WargaClientProps) {
+  const router = useRouter();
+  const [tab, setTab] = useState<WargaTab>('home');
+
+  const [dailyRate, setDailyRate] = useState(String(house?.dailyRate ?? 1000));
+  const [rateMsg, setRateMsg] = useState('');
+  const [rateErr, setRateErr] = useState('');
+  const [savingRate, setSavingRate] = useState(false);
+
+  const [topupAmount, setTopupAmount] = useState('5000');
+  const [creatingQris, setCreatingQris] = useState(false);
+  const [qrisErr, setQrisErr] = useState('');
+  const [activeQris, setActiveQris] = useState<{
+    id: string;
+    amount: number;
+    pgReference: string;
+    qrString: string | null;
+    qrUrl: string | null;
+    status: string;
+    mode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION';
+  } | null>(null);
+  const [simulatingPay, setSimulatingPay] = useState(false);
+
+  const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
+  const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
+
+  useEffect(() => {
+    fetch('/api/kas/summary')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) {
+          setKasSummary(data.summary);
+          setKasEntries(data.entries);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeQris || activeQris.status !== 'PENDING') return;
+
+    const timer = setInterval(async () => {
+      const res = await fetch(`/api/topup/${activeQris.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.transaction.status !== 'PENDING') {
+          setActiveQris((prev) =>
+            prev ? { ...prev, status: data.transaction.status } : null
+          );
+          router.refresh();
+        }
+      }
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [activeQris, router]);
+
+  async function handleSaveRate(e: React.FormEvent) {
+    e.preventDefault();
+    setRateMsg('');
+    setRateErr('');
+    setSavingRate(true);
+    try {
+      const res = await fetch('/api/warga/rate', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dailyRate }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRateErr(data.error || 'Gagal menyimpan tarif.');
+        return;
+      }
+      setRateMsg(
+        `Tarif diubah menjadi Rp ${data.house.dailyRate.toLocaleString('id-ID')}/malam.`
+      );
+      router.refresh();
+    } catch {
+      setRateErr('Gagal terhubung ke server.');
+    } finally {
+      setSavingRate(false);
+    }
+  }
+
+  async function handleCreateQris(e: React.FormEvent) {
+    e.preventDefault();
+    setQrisErr('');
+    setCreatingQris(true);
+    try {
+      const res = await fetch('/api/topup/qris', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: topupAmount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setQrisErr(data.error || 'Gagal membuat QRIS.');
+        return;
+      }
+      setActiveQris({
+        id: data.transaction.id,
+        amount: data.transaction.amount,
+        pgReference: data.transaction.pgReference,
+        qrString: data.qrString ?? null,
+        qrUrl: data.qrUrl ?? null,
+        status: data.transaction.status,
+        mode: data.mode,
+      });
+    } catch {
+      setQrisErr('Gagal terhubung ke server.');
+    } finally {
+      setCreatingQris(false);
+    }
+  }
+
+  async function handleMockPay() {
+    if (!activeQris) return;
+    setSimulatingPay(true);
+    try {
+      const res = await fetch('/api/topup/mock-pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactionId: activeQris.id }),
+      });
+      if (res.ok) {
+        setActiveQris((prev) => (prev ? { ...prev, status: 'PAID' } : null));
+        router.refresh();
+      }
+    } finally {
+      setSimulatingPay(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/login');
+    router.refresh();
+  }
+
+  const remainingNights = house
+    ? Math.floor(house.activeBalance / house.dailyRate)
+    : 0;
+
+  return (
+    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24">
+      {/* Header */}
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <div>
+          <h1 className="text-base font-bold text-slate-950">KasWarga</h1>
+          <p className="text-xs text-slate-600">{userName}</p>
+        </div>
+        <button
+          onClick={handleLogout}
+          aria-label="Keluar dari akun"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Keluar</span>
+        </button>
+      </header>
+
+      <main className="space-y-4 p-4">
+        {/* Banner Mode Ronda jika terjadwal */}
+        {canPatrolToday && (
+          <div className="rounded-xl border border-emerald-700 bg-slate-950 p-4 text-white shadow-sm">
+            <div className="flex items-center gap-2 text-emerald-400">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <p className="text-xs font-bold uppercase tracking-wide">
+                Jadwal Piket Ronda Malam Ini Aktif
+              </p>
+            </div>
+            <Link
+              href="/ronda"
+              className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-emerald-400"
+            >
+              <QrCode className="h-5 w-5" />
+              <span>Buka Mode Patroli Ronda</span>
+            </Link>
+          </div>
+        )}
+
+        {/* TAB 1: BERANDA */}
+        {tab === 'home' && house && (
+          <>
+            {/* Hero Balance Card */}
+            <section className="rounded-xl bg-slate-900 p-5 text-white shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-300">
+                  Rumah {house.houseNumber} — {house.ownerName}
+                </span>
+                <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  {remainingNights} malam tersisa
+                </span>
+              </div>
+              <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
+                Rp {house.activeBalance.toLocaleString('id-ID')}
+              </p>
+              <p className="mt-1 text-xs text-slate-300 tabular-nums">
+                Tarif aktif: Rp {house.dailyRate.toLocaleString('id-ID')} / malam
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setTab('topup')}
+                className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-slate-100"
+              >
+                <Wallet className="h-4 w-4" />
+                <span>Isi Saldo via QRIS</span>
+              </button>
+            </section>
+
+            {/* Atur Tarif Per Malam */}
+            <section className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-slate-700" />
+                <h2 className="text-sm font-bold text-slate-950">
+                  Tarif Jimpitan Per Malam
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Kelipatan Rp 500. Dipotong hanya saat rumah dipindai petugas ronda.
+              </p>
+              <form onSubmit={handleSaveRate} className="mt-3 flex gap-2">
+                <input
+                  type="number"
+                  step="500"
+                  min="500"
+                  aria-label="Tarif jimpitan per malam"
+                  value={dailyRate}
+                  onChange={(e) => setDailyRate(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={savingRate}
+                  className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {savingRate ? '...' : 'Simpan'}
+                </button>
+              </form>
+              {rateMsg && (
+                <p className="mt-2 text-xs font-medium text-emerald-700">
+                  {rateMsg}
+                </p>
+              )}
+              {rateErr && (
+                <p className="mt-2 text-xs font-medium text-red-700">
+                  {rateErr}
+                </p>
+              )}
+            </section>
+
+            {/* Riwayat Scan Ronda */}
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+              <h2 className="text-sm font-bold text-slate-950">
+                Riwayat Ronda Rumah ({patrolHistory.length})
+              </h2>
+              {patrolHistory.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Belum ada riwayat patroli.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {patrolHistory.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {log.patrolDate.slice(0, 10)} • {log.patrolUserName}
+                          </p>
+                          <p className="text-slate-500">
+                            {new Date(log.scannedAt).toLocaleString('id-ID')}
+                            {log.notes ? ` • "${log.notes}"` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        -Rp {log.amountCollected.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Riwayat Top-Up */}
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+              <h2 className="text-sm font-bold text-slate-950">
+                Riwayat Top-Up ({topupHistory.length})
+              </h2>
+              {topupHistory.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Belum ada riwayat top-up.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {topupHistory.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <ArrowDownLeft className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {t.channel === 'QRIS_PG'
+                              ? 'QRIS Otomatis'
+                              : 'Tunai Bendahara'}
+                          </p>
+                          <p className="text-slate-500">
+                            {new Date(t.createdAt).toLocaleString('id-ID')} •{' '}
+                            {t.status}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-emerald-700 tabular-nums">
+                        +Rp {t.amount.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <ChangePinCard />
+          </>
+        )}
+
+        {/* TAB 2: TOP-UP QRIS */}
+        {tab === 'topup' && house && (
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-950">
+                Top-Up Saldo via QRIS
+              </h2>
+              <p className="text-xs text-slate-600">
+                Saldo langsung aktif otomatis setelah pembayaran berhasil.
+              </p>
+            </div>
+
+            {!activeQris ? (
+              <form onSubmit={handleCreateQris} className="space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  {['2000', '5000', '10000'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setTopupAmount(preset)}
+                      className={`min-h-[44px] rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                        topupAmount === preset
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                      }`}
+                    >
+                      Rp {Number(preset).toLocaleString('id-ID')}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nominal Top-Up (Rp, min 1.000)
+                  </label>
+                  <input
+                    type="number"
+                    step="500"
+                    min="1000"
+                    value={topupAmount}
+                    onChange={(e) => setTopupAmount(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                    required
+                  />
+                </div>
+                {qrisErr && (
+                  <p className="text-xs font-medium text-red-700">{qrisErr}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={creatingQris}
+                  className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {creatingQris ? 'Membuat QRIS...' : 'Bayar via QRIS'}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-3 text-center">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-600">Nominal Pembayaran</p>
+                  <p className="text-xl font-extrabold text-slate-950 tabular-nums">
+                    Rp {activeQris.amount.toLocaleString('id-ID')}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Ref: {activeQris.pgReference} • Status:{' '}
+                    <strong className="text-slate-800">{activeQris.status}</strong>
+                  </p>
+                </div>
+
+                {activeQris.status === 'PENDING' ? (
+                  <>
+                    <div className="flex justify-center rounded-lg border border-slate-200 bg-white p-4">
+                      {activeQris.qrString ? (
+                        <QRCodeSVG value={activeQris.qrString} size={180} />
+                      ) : activeQris.qrUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={activeQris.qrUrl}
+                          alt="QRIS Pembayaran Midtrans"
+                          className="h-[180px] w-[180px] object-contain"
+                        />
+                      ) : (
+                        <p className="text-xs text-red-600">
+                          QRIS tidak tersedia.
+                        </p>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Scan QRIS di atas dengan M-Banking / E-Wallet Anda.
+                    </p>
+                    {activeQris.mode === 'MOCK' && (
+                      <button
+                        type="button"
+                        onClick={handleMockPay}
+                        disabled={simulatingPay}
+                        className="min-h-[48px] w-full rounded-lg bg-emerald-600 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {simulatingPay
+                          ? 'Memproses Webhook...'
+                          : 'Simulasikan Bayar Sukses (Mock Mode)'}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                    <span>Pembayaran berhasil! Saldo sudah bertambah.</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveQris(null)}
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Buat Top-Up Baru / Tutup
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: TRANSPARANSI KAS RT */}
+        {tab === 'kas' && (
+          <section className="space-y-3">
+            <h2 className="text-base font-bold text-slate-950">
+              Laporan Transparansi Kas RT
+            </h2>
+            {kasSummary ? (
+              <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
+            ) : (
+              <p className="text-xs text-slate-500">Memuat laporan kas...</p>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi Warga"
+        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-3 border-t border-slate-200 bg-white px-2 py-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => setTab('home')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
+            tab === 'home'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Home className="h-4 w-4" />
+          <span>Beranda</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('topup')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
+            tab === 'topup'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Wallet className="h-4 w-4" />
+          <span>Top-Up</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('kas')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
+            tab === 'kas'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" />
+          <span>Kas RT</span>
+        </button>
+      </nav>
+    </div>
+  );
+}

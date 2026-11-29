@@ -1,0 +1,179 @@
+import { TopupStatus } from '@prisma/client';
+import { prisma } from './prisma';
+import {
+  getPaymentGatewayMode,
+  verifyMidtransSignature,
+  verifyMockWebhookSignature,
+} from './payment-gateway';
+
+export interface WebhookProcessResult {
+  httpStatus: number;
+  body: Record<string, unknown>;
+}
+
+interface MidtransWebhookPayload {
+  order_id?: string;
+  status_code?: string;
+  gross_amount?: string;
+  signature_key?: string;
+  transaction_status?: string;
+  fraud_status?: string;
+  transaction_id?: string;
+}
+
+interface MockWebhookPayload {
+  reference?: string;
+  merchant_ref?: string;
+  status?: string;
+}
+
+export async function processPaymentWebhook(
+  rawBody: string,
+  mockSignatureHeader: string | null
+): Promise<WebhookProcessResult> {
+  let parsed: MidtransWebhookPayload & MockWebhookPayload;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return {
+      httpStatus: 400,
+      body: { error: 'Invalid JSON payload' },
+    };
+  }
+
+  const isMidtransPayload = Boolean(parsed.signature_key && parsed.order_id);
+
+  let lookupById: string | null = null;
+  let lookupByPgRef: string | null = null;
+  let targetStatus: 'PAID' | 'EXPIRED' | 'PENDING' = 'PENDING';
+
+  if (isMidtransPayload) {
+    const valid = verifyMidtransSignature({
+      orderId: String(parsed.order_id ?? ''),
+      statusCode: String(parsed.status_code ?? ''),
+      grossAmount: String(parsed.gross_amount ?? ''),
+      signatureKey: String(parsed.signature_key ?? ''),
+    });
+
+    if (!valid) {
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid Midtrans signature_key' },
+      };
+    }
+
+    lookupById = String(parsed.order_id);
+    const txStatus = String(parsed.transaction_status ?? '').toLowerCase();
+    const fraudStatus = String(parsed.fraud_status ?? '').toLowerCase();
+
+    if (
+      txStatus === 'settlement' ||
+      (txStatus === 'capture' && (!fraudStatus || fraudStatus === 'accept'))
+    ) {
+      targetStatus = 'PAID';
+    } else if (
+      txStatus === 'expire' ||
+      txStatus === 'cancel' ||
+      txStatus === 'deny'
+    ) {
+      targetStatus = 'EXPIRED';
+    }
+  } else {
+    if (getPaymentGatewayMode() !== 'MOCK') {
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid webhook payload for live mode' },
+      };
+    }
+
+    if (!verifyMockWebhookSignature(rawBody, mockSignatureHeader)) {
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid webhook signature' },
+      };
+    }
+
+    lookupByPgRef = String(parsed.reference ?? '').trim() || null;
+    lookupById = String(parsed.merchant_ref ?? '').trim() || null;
+    const mockStatus = String(parsed.status ?? '').toUpperCase();
+    if (mockStatus === 'PAID') targetStatus = 'PAID';
+    else if (mockStatus === 'EXPIRED' || mockStatus === 'FAILED') {
+      targetStatus = 'EXPIRED';
+    }
+  }
+
+  if (!lookupById && !lookupByPgRef) {
+    return {
+      httpStatus: 400,
+      body: { error: 'Missing order reference' },
+    };
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const trx = lookupById
+      ? await tx.topupTransaction.findUnique({ where: { id: lookupById } })
+      : await tx.topupTransaction.findUnique({
+          where: { pgReference: lookupByPgRef! },
+        });
+
+    if (!trx) {
+      return {
+        httpStatus: 404,
+        body: { error: 'Transaction not found' },
+      };
+    }
+
+    // Idempotency guardrail: jangan tambah saldo 2x jika sudah PAID
+    if (trx.status === TopupStatus.PAID) {
+      return {
+        httpStatus: 200,
+        body: { success: true, idempotent: true, status: 'PAID' },
+      };
+    }
+
+    if (targetStatus === 'PAID') {
+      const paidAt = new Date();
+      await tx.topupTransaction.update({
+        where: { id: trx.id },
+        data: {
+          status: TopupStatus.PAID,
+          paidAt,
+        },
+      });
+
+      const house = await tx.house.update({
+        where: { id: trx.houseId },
+        data: {
+          activeBalance: { increment: trx.amount },
+        },
+      });
+
+      return {
+        httpStatus: 200,
+        body: {
+          success: true,
+          status: 'PAID',
+          activeBalance: house.activeBalance,
+        },
+      };
+    }
+
+    if (targetStatus === 'EXPIRED') {
+      await tx.topupTransaction.update({
+        where: { id: trx.id },
+        data: { status: TopupStatus.EXPIRED },
+      });
+      return {
+        httpStatus: 200,
+        body: { success: true, status: 'EXPIRED' },
+      };
+    }
+
+    return {
+      httpStatus: 200,
+      body: { success: true, status: trx.status },
+    };
+  });
+
+  return result;
+}

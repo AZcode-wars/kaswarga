@@ -1,0 +1,100 @@
+import { NextResponse } from 'next/server';
+import { LedgerType, SourceBucket, UserRole } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { getSession } from '@/lib/auth';
+import { getKasSummary } from '@/lib/ledger';
+import { saveReceiptFile } from '@/lib/storage';
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session || session.role !== UserRole.BENDAHARA) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  try {
+    const formData = await req.formData();
+    const amount = Number.parseInt(String(formData.get('amount') ?? 0), 10);
+    const sourceBucketRaw = String(formData.get('sourceBucket') ?? '');
+    const description = String(formData.get('description') ?? '').trim();
+    const receiptFile = formData.get('receipt');
+
+    if (
+      sourceBucketRaw !== SourceBucket.DIGITAL_PG &&
+      sourceBucketRaw !== SourceBucket.CASH_HAND
+    ) {
+      return NextResponse.json(
+        { error: 'Sumber dana tidak valid.' },
+        { status: 400 }
+      );
+    }
+    const sourceBucket = sourceBucketRaw as SourceBucket;
+
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return NextResponse.json(
+        { error: 'Nominal pengeluaran harus bilangan bulat lebih dari 0.' },
+        { status: 400 }
+      );
+    }
+
+    if (!description) {
+      return NextResponse.json(
+        { error: 'Keterangan pengeluaran wajib diisi.' },
+        { status: 400 }
+      );
+    }
+
+    let receiptUrl: string | null = null;
+    if (receiptFile instanceof File && receiptFile.size > 0) {
+      if (receiptFile.size > 5 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: 'Ukuran foto nota maksimal 5 MB.' },
+          { status: 400 }
+        );
+      }
+      receiptUrl = await saveReceiptFile(receiptFile);
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const summary = await getKasSummary(tx);
+      const availableForBucket =
+        sourceBucket === SourceBucket.DIGITAL_PG
+          ? summary.availableKas.digitalPg
+          : summary.availableKas.cashHand;
+
+      if (amount > availableForBucket) {
+        return {
+          status: 400 as const,
+          error: `Saldo Kas Sah pada ${sourceBucket === SourceBucket.DIGITAL_PG ? 'Digital PG' : 'Cash Bendahara'} tidak cukup (tersedia Rp ${availableForBucket.toLocaleString('id-ID')}).`,
+        };
+      }
+
+      const entry = await tx.kasLedger.create({
+        data: {
+          type: LedgerType.OUT_EXPENSE,
+          sourceBucket,
+          amount,
+          description,
+          receiptUrl,
+          recordedById: session.userId,
+        },
+      });
+
+      return { status: 201 as const, entry };
+    });
+
+    if ('error' in result) {
+      return NextResponse.json(
+        { error: result.error },
+        { status: result.status }
+      );
+    }
+
+    return NextResponse.json({ entry: result.entry }, { status: 201 });
+  } catch (error) {
+    console.error('Expense error:', error);
+    return NextResponse.json(
+      { error: 'Gagal mencatat pengeluaran kas.' },
+      { status: 500 }
+    );
+  }
+}

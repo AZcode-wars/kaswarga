@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  WARGA
+  RONDA
+  BENDAHARA
+}
+
+enum TopupChannel {
+  QRIS_PG
+  CASH_BENDAHARA
+}
+
+enum TopupStatus {
+  PENDING
+  PAID
+  EXPIRED
+}
+
+enum LedgerType {
+  IN_JIMPITAN
+  OUT_EXPENSE
+  PAYOUT_PG
+}
+
+enum SourceBucket {
+  DIGITAL_PG
+  CASH_HAND
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  houseId      String?  @map("house_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  house             House?             @relation(fields: [houseId], references: [id], onDelete: SetNull)
+  createdTopups     TopupTransaction[] @relation("TopupCreatedBy")
+  patrolLogs        PatrolLog[]        @relation("PatrolUser")
+  patrolSchedules   PatrolSchedule[]   @relation("ScheduledUser")
+  recordedLedgers   KasLedger[]        @relation("LedgerRecordedBy")
+
+  @@map("users")
+}
+
+model House {
+  id            String   @id @default(cuid())
+  houseNumber   String   @unique @map("house_number")
+  ownerName     String   @map("owner_name")
+  qrToken       String   @unique @map("qr_token")
+  activeBalance Int      @default(0) @map("active_balance")
+  dailyRate     Int      @default(1000) @map("daily_rate")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  users             User[]
+  topupTransactions TopupTransaction[]
+  patrolLogs        PatrolLog[]
+
+  @@map("houses")
+}
+
+model TopupTransaction {
+  id           String       @id @default(cuid())
+  houseId      String       @map("house_id")
+  amount       Int
+  dailyRateSet Int          @map("daily_rate_set")
+  channel      TopupChannel
+  pgReference  String?      @unique @map("pg_reference")
+  status       TopupStatus  @default(PENDING)
+  createdById  String       @map("created_by")
+  paidAt       DateTime?    @map("paid_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  house     House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  createdBy User  @relation("TopupCreatedBy", fields: [createdById], references: [id])
+
+  @@map("topup_transactions")
+}
+
+model PatrolLog {
+  id              String   @id @default(cuid())
+  houseId         String   @map("house_id")
+  patrolUserId    String   @map("patrol_user_id")
+  amountCollected Int      @map("amount_collected")
+  patrolDate      DateTime @map("patrol_date") @db.Date
+  notes           String?
+  scannedAt       DateTime @default(now()) @map("scanned_at")
+
+  house      House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  patrolUser User  @relation("PatrolUser", fields: [patrolUserId], references: [id])
+
+  @@unique([houseId, patrolDate])
+  @@map("patrol_logs")
+}
+
+model KasLedger {
+  id           String       @id @default(cuid())
+  type         LedgerType
+  sourceBucket SourceBucket @map("source_bucket")
+  amount       Int
+  description  String
+  receiptUrl   String?      @map("receipt_url")
+  recordedById String       @map("recorded_by")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  recordedBy User @relation("LedgerRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("kas_ledger")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
+
+model PatrolSchedule {
+  id         String   @id @default(cuid())
+  patrolDate DateTime @map("patrol_date") @db.Date
+  userId     String   @map("user_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation("ScheduledUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([patrolDate, userId])
+  @@map("patrol_schedules")
+}

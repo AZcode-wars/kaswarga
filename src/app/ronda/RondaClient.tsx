@@ -1,0 +1,406 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Html5Qrcode } from 'html5-qrcode';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  Clock,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
+
+interface ChecklistHouse {
+  id: string;
+  houseNumber: string;
+  ownerName: string;
+  activeBalance: number;
+  dailyRate: number;
+  scanned: boolean;
+  patrolLog: {
+    amountCollected: number;
+    notes: string | null;
+    scannedAt: string;
+    patrolUserName: string;
+  } | null;
+}
+
+interface PatrolStatusResponse {
+  patrolDate: string;
+  wibHour: number;
+  patrolWindow: { startHour: number; endHour: number };
+  withinWindow: boolean;
+  checklist: ChecklistHouse[];
+}
+
+function playBeep(success: boolean) {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = success ? 'sine' : 'sawtooth';
+    osc.frequency.value = success ? 880 : 240;
+    gain.gain.value = 0.2;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => {
+      osc.stop();
+      ctx.close();
+    }, 180);
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
+type FilterKey = 'all' | 'pending' | 'done';
+
+export default function RondaClient({
+  userName,
+  hasHouse,
+}: {
+  userName: string;
+  hasHouse: boolean;
+}) {
+  const router = useRouter();
+  const [statusData, setStatusData] = useState<PatrolStatusResponse | null>(null);
+  const [notes, setNotes] = useState('');
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [scanning, setScanning] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const lastScannedTokenRef = useRef<string>('');
+  const notesRef = useRef<string>('');
+
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
+
+  async function loadStatus() {
+    const res = await fetch('/api/patrol/status');
+    if (res.ok) {
+      const data = await res.json();
+      setStatusData(data);
+    }
+  }
+
+  useEffect(() => {
+    loadStatus();
+    return () => {
+      if (scannerRef.current && scannerRef.current.isScanning) {
+        scannerRef.current.stop().catch(() => {});
+      }
+    };
+  }, []);
+
+  async function submitScan(qrToken: string) {
+    if (processing) return;
+    setProcessing(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch('/api/patrol/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          notes: notesRef.current || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        playBeep(false);
+        setFeedback({
+          type: 'error',
+          text: data.error || 'Scan ditolak.',
+        });
+      } else {
+        playBeep(true);
+        setFeedback({
+          type: 'success',
+          text:
+            data.amountCollected > 0
+              ? `Rumah ${data.houseNumber} (${data.ownerName}) berhasil! Dipotong Rp ${data.amountCollected.toLocaleString('id-ID')}.`
+              : `Rumah ${data.houseNumber} (${data.ownerName}) tercatat hadir ronda (Saldo Rp 0).`,
+        });
+        setNotes('');
+        await loadStatus();
+      }
+    } catch {
+      playBeep(false);
+      setFeedback({ type: 'error', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setProcessing(false);
+      setTimeout(() => {
+        lastScannedTokenRef.current = '';
+      }, 3000);
+    }
+  }
+
+  async function startCamera() {
+    setFeedback(null);
+    try {
+      const scanner = new Html5Qrcode('qr-reader');
+      scannerRef.current = scanner;
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        (decodedText) => {
+          if (decodedText === lastScannedTokenRef.current) return;
+          lastScannedTokenRef.current = decodedText;
+          submitScan(decodedText);
+        },
+        () => {}
+      );
+      setScanning(true);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Kamera belakang tidak dapat diakses. Pastikan izin kamera diaktifkan.',
+      });
+    }
+  }
+
+  async function stopCamera() {
+    if (scannerRef.current && scannerRef.current.isScanning) {
+      await scannerRef.current.stop();
+      scannerRef.current.clear();
+    }
+    setScanning(false);
+  }
+
+  async function handleLogout() {
+    await stopCamera();
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/login');
+    router.refresh();
+  }
+
+  const checklist = statusData?.checklist ?? [];
+  const scannedCount = checklist.filter((h) => h.scanned).length;
+  const totalCount = checklist.length;
+  const progressPct =
+    totalCount > 0 ? Math.round((scannedCount / totalCount) * 100) : 0;
+
+  const filteredChecklist = checklist.filter((h) => {
+    if (filter === 'pending') return !h.scanned;
+    if (filter === 'done') return h.scanned;
+    return true;
+  });
+
+  return (
+    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-950 pb-16 text-slate-100">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500 text-slate-950">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold text-white">Mode Patroli</h1>
+            <p className="text-xs text-slate-400">{userName}</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {hasHouse && (
+            <Link
+              href="/warga"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Warga</span>
+            </Link>
+          )}
+          <button
+            onClick={handleLogout}
+            aria-label="Keluar dari akun"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="space-y-4 p-4">
+        {/* Info Jam Ronda */}
+        {statusData && (
+          <div
+            className={`rounded-xl border p-3.5 text-xs ${
+              statusData.withinWindow
+                ? 'border-emerald-700 bg-emerald-950/60 text-emerald-100'
+                : 'border-amber-700 bg-amber-950/60 text-amber-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold">
+              <Clock className="h-4 w-4 shrink-0" />
+              <span>
+                Siklus {statusData.patrolDate} •{' '}
+                {String(statusData.patrolWindow.startHour).padStart(2, '0')}
+                :00 –{' '}
+                {String(statusData.patrolWindow.endHour).padStart(2, '0')}:00
+                WIB
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] opacity-90">
+              {statusData.withinWindow
+                ? 'Jam operasional aktif — silakan pindai QR di pagar rumah.'
+                : 'Di luar jam operasional ronda (scan akan ditolak server).'}
+            </p>
+          </div>
+        )}
+
+        {/* Catatan Keamanan Opsional */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">
+            Catatan Keamanan (opsional, isi sebelum scan)
+          </label>
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Contoh: Pagar terkunci aman / lampu teras mati"
+            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-400"
+          />
+        </div>
+
+        {/* Live Camera QR Scanner (Tanpa Upload Galeri) */}
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+          <div
+            id="qr-reader"
+            className="min-h-[48px] w-full overflow-hidden rounded-lg bg-black"
+          />
+          {!scanning ? (
+            <button
+              onClick={startCamera}
+              className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-emerald-400"
+            >
+              <Camera className="h-5 w-5" />
+              <span>Buka Kamera Scan QR</span>
+            </button>
+          ) : (
+            <button
+              onClick={stopCamera}
+              className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-red-600 py-3 text-base font-bold text-white transition-colors hover:bg-red-500"
+            >
+              <CameraOff className="h-5 w-5" />
+              <span>Matikan Kamera</span>
+            </button>
+          )}
+        </div>
+
+        {feedback && (
+          <div
+            role="status"
+            className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-sm font-medium ${
+              feedback.type === 'success'
+                ? 'border-emerald-600 bg-emerald-950 text-emerald-100'
+                : 'border-red-600 bg-red-950 text-red-100'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+
+        {/* Progress & Checklist Rumah Malam Ini */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white">
+              Checklist Rumah ({scannedCount}/{totalCount})
+            </h2>
+            <span className="text-xs font-semibold text-emerald-400 tabular-nums">
+              {progressPct}%
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full bg-emerald-500 transition-all"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="grid grid-cols-3 gap-1.5 text-xs font-semibold">
+            {(
+              [
+                ['all', `Semua (${totalCount})`],
+                ['pending', `Belum (${totalCount - scannedCount})`],
+                ['done', `Sudah (${scannedCount})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                className={`min-h-[38px] rounded-lg border px-2 py-1.5 transition-colors ${
+                  filter === key
+                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            {filteredChecklist.map((h) => (
+              <div
+                key={h.id}
+                className={`flex items-center justify-between rounded-xl border p-3.5 text-sm ${
+                  h.scanned
+                    ? 'border-emerald-800 bg-emerald-950/40'
+                    : 'border-slate-800 bg-slate-900'
+                }`}
+              >
+                <div>
+                  <p className="font-bold text-white">
+                    {h.houseNumber} — {h.ownerName}
+                  </p>
+                  {h.scanned && h.patrolLog ? (
+                    <p className="mt-0.5 text-xs text-emerald-300 tabular-nums">
+                      Dipindai • Rp{' '}
+                      {h.patrolLog.amountCollected.toLocaleString('id-ID')}
+                      {h.patrolLog.notes ? ` • "${h.patrolLog.notes}"` : ''}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Belum dipindai malam ini
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                    h.scanned
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {h.scanned ? 'SUDAH' : 'BELUM'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
