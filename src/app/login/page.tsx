@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AlertCircle, Eye, EyeOff, Lock, Phone, ShieldCheck } from 'lucide-react';
 
 export default function LoginPage() {
@@ -11,6 +12,16 @@ export default function LoginPage() {
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/setup')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.needsSetup) setNeedsSetup(true);
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -137,6 +148,21 @@ export default function LoginPage() {
             {loading ? 'Memproses...' : 'Masuk ke KasWarga'}
           </button>
         </form>
+
+        {needsSetup && (
+          <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+            <p className="font-bold">Setup Awal Dibutuhkan</p>
+            <p className="mt-0.5 text-emerald-800">
+              Belum ada akun Bendahara terdaftar di database.
+            </p>
+            <Link
+              href="/setup"
+              className="mt-2.5 flex min-h-[40px] w-full items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              Buat Akun Bendahara Pertama
+            </Link>
+          </div>
+        )}
 
         {process.env.NODE_ENV !== 'production' && (
           <details className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
