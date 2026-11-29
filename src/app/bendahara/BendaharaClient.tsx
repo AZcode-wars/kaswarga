@@ -24,6 +24,7 @@ import KasTransparencyCard, {
   KasSummaryData,
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
+import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
 
 interface House {
   id: string;
@@ -87,6 +88,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseFile, setExpenseFile] = useState<File | null>(null);
+  const [expenseUploadStatus, setExpenseUploadStatus] =
+    useState<UploadStatus>('idle');
 
   // Manajemen Akun Pengguna
   const [newUserName, setNewUserName] = useState('');
@@ -246,15 +249,18 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       formData.append('receipt', expenseFile);
     }
 
+    setExpenseUploadStatus('uploading');
     const res = await fetch('/api/kas/expense', {
       method: 'POST',
       body: formData,
     });
     const data = await res.json();
     if (!res.ok) {
+      setExpenseUploadStatus('idle');
       setError(data.error || 'Gagal mencatat pengeluaran.');
       return;
     }
+    setExpenseUploadStatus('success');
     setMessage(
       `Pengeluaran Rp ${Number(expenseAmount).toLocaleString('id-ID')} berhasil dicatat.`
     );
@@ -262,6 +268,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     setExpenseDesc('');
     setExpenseFile(null);
     await loadKas();
+    setTimeout(() => setExpenseUploadStatus('idle'), 2200);
   }
 
   async function handleCreateUser(e: React.FormEvent) {
@@ -820,22 +827,19 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   required
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Foto Nota / Struk (Opsional, max 5 MB)
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setExpenseFile(e.target.files?.[0] ?? null)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                />
-              </div>
+              <ReceiptDropzone
+                file={expenseFile}
+                status={expenseUploadStatus}
+                onFileChange={setExpenseFile}
+              />
               <button
                 type="submit"
-                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                disabled={expenseUploadStatus === 'uploading'}
+                className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
               >
-                Simpan Pengeluaran
+                {expenseUploadStatus === 'uploading'
+                  ? 'Mengunggah...'
+                  : 'Simpan Pengeluaran'}
               </button>
             </form>
           </div>
