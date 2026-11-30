@@ -7,7 +7,7 @@ import {
 } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
-import { getPatrolDateWIB, getWibHour } from '@/lib/patrol-date';
+import { getPatrolDateWIB, getWibHour, getWibTimeString } from '@/lib/patrol-date';
 import { isWithinPatrolWindow } from '../status/route';
 
 const COOLDOWN_MS = 10_000;
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     if (!isWithinPatrolWindow(wibHour, startHour, endHour)) {
       return NextResponse.json(
         {
-          error: `Scan hanya diizinkan pada jam operasional ronda (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB). Sekarang jam ${String(wibHour).padStart(2, '0')}:xx WIB.`,
+          error: `Scan hanya diizinkan pada jam operasional ronda (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB). Sekarang jam ${getWibTimeString()} WIB.`,
         },
         { status: 403 }
       );

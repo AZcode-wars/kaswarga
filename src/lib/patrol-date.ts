@@ -23,6 +23,14 @@ export function getWibHour(now = new Date()): number {
   return wibTime.getUTCHours();
 }
 
+export function getWibTimeString(now = new Date()): string {
+  const wibOffsetMs = 7 * 60 * 60 * 1000;
+  const wibTime = new Date(now.getTime() + wibOffsetMs);
+  const hh = String(wibTime.getUTCHours()).padStart(2, '0');
+  const mm = String(wibTime.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function formatDateISO(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

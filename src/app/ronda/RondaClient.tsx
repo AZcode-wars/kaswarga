@@ -77,6 +77,7 @@ export default function RondaClient({
   const [filter, setFilter] = useState<FilterKey>('all');
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [liveWibTime, setLiveWibTime] = useState('');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -100,7 +101,20 @@ export default function RondaClient({
 
   useEffect(() => {
     loadStatus();
+    const updateClock = () => {
+      const formatted = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(new Date());
+      setLiveWibTime(formatted.replaceAll('.', ':'));
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
     return () => {
+      clearInterval(timer);
       if (scannerRef.current && scannerRef.current.isScanning) {
         scannerRef.current.stop().catch(() => {});
       }
@@ -245,15 +259,22 @@ export default function RondaClient({
                 : 'border-amber-700 bg-amber-950/60 text-amber-100'
             }`}
           >
-            <div className="flex items-center gap-2 font-bold">
-              <Clock className="h-4 w-4 shrink-0" />
-              <span>
-                Siklus {statusData.patrolDate} •{' '}
-                {String(statusData.patrolWindow.startHour).padStart(2, '0')}
-                :00 –{' '}
-                {String(statusData.patrolWindow.endHour).padStart(2, '0')}:00
-                WIB
-              </span>
+            <div className="flex items-center justify-between gap-2 font-bold">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 shrink-0" />
+                <span>
+                  Siklus {statusData.patrolDate} •{' '}
+                  {String(statusData.patrolWindow.startHour).padStart(2, '0')}
+                  :00 –{' '}
+                  {String(statusData.patrolWindow.endHour).padStart(2, '0')}:00
+                  WIB
+                </span>
+              </div>
+              {liveWibTime && (
+                <span className="shrink-0 rounded bg-black/30 px-2 py-0.5 font-mono text-[11px] tabular-nums">
+                  {liveWibTime} WIB
+                </span>
+              )}
             </div>
             <p className="mt-1 text-[11px] opacity-90">
               {statusData.withinWindow
