@@ -26,6 +26,7 @@ import KasTransparencyCard, {
 import ChangePinCard from '@/components/ChangePinCard';
 import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
 import QrStickerCard from '@/components/QrStickerCard';
+import CurrencyInput from '@/components/CurrencyInput';
 import { DAY_NAMES_ID } from '@/lib/patrol-date';
 
 interface House {
@@ -429,15 +430,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   </p>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      Nominal Setoran (Rp)
+                      Nominal Setoran
                     </label>
-                    <input
-                      type="number"
-                      step="500"
-                      min="500"
+                    <CurrencyInput
                       value={cashAmount}
-                      onChange={(e) => setCashAmount(e.target.value)}
-                      className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                      onChange={setCashAmount}
+                      placeholder="5.000"
+                      className="mt-1"
                       required
                     />
                   </div>
@@ -820,15 +819,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Nominal Payout (Rp)
+                  Nominal Payout
                 </label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Contoh: 5000"
+                <CurrencyInput
+                  placeholder="5.000"
                   value={payoutAmount}
-                  onChange={(e) => setPayoutAmount(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  onChange={setPayoutAmount}
+                  className="mt-1"
                   required
                 />
               </div>
@@ -891,15 +888,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Nominal Pengeluaran (Rp)
+                  Nominal Pengeluaran
                 </label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Contoh: 15000"
+                <CurrencyInput
+                  placeholder="15.000"
                   value={expenseAmount}
-                  onChange={(e) => setExpenseAmount(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  onChange={setExpenseAmount}
+                  className="mt-1"
                   required
                 />
               </div>

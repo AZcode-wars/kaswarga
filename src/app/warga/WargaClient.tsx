@@ -21,6 +21,7 @@ import KasTransparencyCard, {
   KasSummaryData,
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
+import CurrencyInput from '@/components/CurrencyInput';
 
 interface PatrolHistoryItem {
   id: string;
@@ -285,14 +286,12 @@ export default function WargaClient({
                 Kelipatan Rp 500. Dipotong hanya saat rumah dipindai petugas ronda.
               </p>
               <form onSubmit={handleSaveRate} className="mt-3 flex gap-2">
-                <input
-                  type="number"
-                  step="500"
-                  min="500"
-                  aria-label="Tarif jimpitan per malam"
+                <CurrencyInput
+                  ariaLabel="Tarif jimpitan per malam"
                   value={dailyRate}
-                  onChange={(e) => setDailyRate(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                  onChange={setDailyRate}
+                  placeholder="1.000"
+                  className="w-full"
                   required
                 />
                 <button
@@ -427,15 +426,13 @@ export default function WargaClient({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Nominal Top-Up (Rp, min 1.000)
+                    Nominal Top-Up (min Rp 1.000)
                   </label>
-                  <input
-                    type="number"
-                    step="500"
-                    min="1000"
+                  <CurrencyInput
                     value={topupAmount}
-                    onChange={(e) => setTopupAmount(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                    onChange={setTopupAmount}
+                    placeholder="5.000"
+                    className="mt-1"
                     required
                   />
                 </div>
