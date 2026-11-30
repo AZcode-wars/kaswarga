@@ -34,7 +34,15 @@ export function getPaymentGatewayMode(): PaymentGatewayMode {
 }
 
 export function getMidtransServerKey(): string {
-  return process.env.MIDTRANS_SERVER_KEY || '';
+  return (process.env.MIDTRANS_SERVER_KEY || '').trim();
+}
+
+export function getMidtransSignatureKey(): string {
+  return (
+    process.env.MIDTRANS_SIGNATURE_KEY ||
+    process.env.MIDTRANS_SERVER_KEY ||
+    ''
+  ).trim();
 }
 
 export function getMockWebhookSecret(): string {
@@ -70,10 +78,10 @@ export function verifyMidtransSignature(params: {
   grossAmount: string;
   signatureKey: string;
 }): boolean {
-  const serverKey = getMidtransServerKey();
-  if (!serverKey || !params.signatureKey) return false;
+  const signatureSecret = getMidtransSignatureKey();
+  if (!signatureSecret || !params.signatureKey) return false;
 
-  const raw = `${params.orderId}${params.statusCode}${params.grossAmount}${serverKey}`;
+  const raw = `${params.orderId}${params.statusCode}${params.grossAmount}${signatureSecret}`;
   const expected = crypto.createHash('sha512').update(raw).digest('hex');
 
   const expectedBuf = Buffer.from(expected, 'utf8');
