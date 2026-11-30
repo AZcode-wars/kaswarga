@@ -31,6 +31,13 @@ export async function processPaymentWebhook(
   rawBody: string,
   mockSignatureHeader: string | null
 ): Promise<WebhookProcessResult> {
+  if (!rawBody || !rawBody.trim()) {
+    return {
+      httpStatus: 200,
+      body: { success: true, ping: true },
+    };
+  }
+
   let parsed: MidtransWebhookPayload & MockWebhookPayload;
   try {
     parsed = JSON.parse(rawBody);
@@ -59,6 +66,13 @@ export async function processPaymentWebhook(
       return {
         httpStatus: 403,
         body: { error: 'Invalid Midtrans signature_key' },
+      };
+    }
+
+    if (String(parsed.order_id).startsWith('payment_notif_test_')) {
+      return {
+        httpStatus: 200,
+        body: { success: true, test: true },
       };
     }
 
