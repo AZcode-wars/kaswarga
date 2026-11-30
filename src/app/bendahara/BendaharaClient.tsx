@@ -25,6 +25,7 @@ import KasTransparencyCard, {
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
 import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
+import QrStickerCard from '@/components/QrStickerCard';
 import { DAY_NAMES_ID } from '@/lib/patrol-date';
 
 interface House {
@@ -326,7 +327,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   }
 
   return (
-    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24 print:bg-white print:pb-0">
+    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24 print:max-w-none print:bg-white print:pb-0">
       {/* Header */}
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur print:hidden">
         <div>
@@ -752,37 +753,42 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
         {/* TAB 4: Cetak Stiker QR */}
         {tab === 'print' && (
-          <div className="space-y-4">
-            <button
-              onClick={() => window.print()}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 print:hidden"
-            >
-              <Printer className="h-4 w-4" />
-              <span>Cetak Semua Stiker QR (PDF / Printer)</span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-3 print:grid-cols-3">
-              {houses.map((h) => (
-                <div
-                  key={h.id}
-                  className="flex break-inside-avoid flex-col items-center rounded-xl border-2 border-dashed border-slate-800 bg-white p-4 text-center"
-                >
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                    Jimpitan KasWarga
-                  </p>
-                  <p className="mb-2 text-lg font-extrabold text-slate-950">
-                    Rumah {h.houseNumber}
-                  </p>
-                  <QRCodeSVG value={h.qrToken} size={116} />
-                  <p className="mt-2 text-xs font-semibold text-slate-900">
-                    {h.ownerName}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[9px] text-slate-500">
-                    {h.qrToken}
-                  </p>
-                </div>
-              ))}
+          <div className="space-y-4 print:space-y-0">
+            <div className="space-y-2 print:hidden">
+              <button
+                onClick={() => window.print()}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                <Printer className="h-4 w-4" />
+                <span>Simpan PDF / Cetak Semua Stiker QR</span>
+              </button>
+              <p className="text-center text-[11px] text-slate-600">
+                Format otomatis: <strong>A4 Lanskap</strong> (2 stiker ukuran{' '}
+                <strong>A5</strong> berjejer per halaman PDF).
+              </p>
             </div>
+
+            {Array.from(
+              { length: Math.ceil(houses.length / 2) },
+              (_, pageIdx) => {
+                const pair = houses.slice(pageIdx * 2, pageIdx * 2 + 2);
+                return (
+                  <div
+                    key={pageIdx}
+                    className="space-y-4 print:grid print:h-[192mm] print:grid-cols-2 print:gap-5 print:space-y-0 print:break-after-page last:print:break-after-auto"
+                  >
+                    {pair.map((h) => (
+                      <QrStickerCard
+                        key={h.id}
+                        houseNumber={h.houseNumber}
+                        ownerName={h.ownerName}
+                        qrToken={h.qrToken}
+                      />
+                    ))}
+                  </div>
+                );
+              }
+            )}
           </div>
         )}
 
