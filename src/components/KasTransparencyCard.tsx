@@ -87,7 +87,7 @@ export default function KasTransparencyCard({
               <div className="flex items-center gap-2 text-slate-200">
                 <Moon className="h-4 w-4 shrink-0 text-amber-400" />
                 <p className="text-xs font-bold uppercase tracking-wide">
-                  Total Jimpitan Malam {summary.tonightPatrol.dayName}
+                  Total Jimpitan {summary.tonightPatrol.dayName} Malam
                 </p>
               </div>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
