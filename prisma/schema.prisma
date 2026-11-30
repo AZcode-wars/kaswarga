@@ -128,13 +128,13 @@ model AppSetting {
 }
 
 model PatrolSchedule {
-  id         String   @id @default(cuid())
-  patrolDate DateTime @map("patrol_date") @db.Date
-  userId     String   @map("user_id")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id        String   @id @default(cuid())
+  dayOfWeek Int      @map("day_of_week") // 0 = Ahad, 1 = Senin, ..., 6 = Sabtu
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
 
   user User @relation("ScheduledUser", fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([patrolDate, userId])
+  @@unique([dayOfWeek, userId])
   @@map("patrol_schedules")
 }

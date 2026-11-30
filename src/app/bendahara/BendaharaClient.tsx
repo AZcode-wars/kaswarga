@@ -25,6 +25,7 @@ import KasTransparencyCard, {
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
 import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
+import { DAY_NAMES_ID } from '@/lib/patrol-date';
 
 interface House {
   id: string;
@@ -46,7 +47,7 @@ interface PatrolUser {
 
 interface Schedule {
   id: string;
-  patrolDate: string;
+  dayOfWeek: number;
   userId: string;
   user: PatrolUser;
 }
@@ -71,10 +72,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   // Form setoran tunai (di dalam Detail Rumah)
   const [cashAmount, setCashAmount] = useState('5000');
 
-  // Form jadwal ronda
-  const [scheduleDate, setScheduleDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
+  // Form jadwal ronda (0 = Ahad, 1 = Senin, ..., 6 = Sabtu)
+  const [scheduleDay, setScheduleDay] = useState<number>(1);
   const [scheduleUserId, setScheduleUserId] = useState('');
 
   // Buku Kas (Double-Bucket Ledger), Payout PG & Pengeluaran
@@ -194,7 +193,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        patrolDate: scheduleDate,
+        dayOfWeek: scheduleDay,
         userId: scheduleUserId,
       }),
     });
@@ -591,24 +590,28 @@ export default function BendaharaClient({ userName }: { userName: string }) {
             >
               <div>
                 <h2 className="text-base font-bold text-slate-950">
-                  Atur Jadwal Ronda
+                  Atur Jadwal Ronda Mingguan
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Akses Mode Ronda akan terbuka otomatis bagi warga yang
-                  terjadwal pada tanggal tersebut.
+                  Akses Mode Ronda terbuka otomatis setiap minggu pada hari
+                  piket warga (hingga pukul 04:00 WIB dini hari berikutnya).
                 </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Tanggal Malam Ronda
+                  Hari Ronda
                 </label>
-                <input
-                  type="date"
-                  value={scheduleDate}
-                  onChange={(e) => setScheduleDate(e.target.value)}
+                <select
+                  value={scheduleDay}
+                  onChange={(e) => setScheduleDay(Number(e.target.value))}
                   className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  required
-                />
+                >
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                    <option key={d} value={d}>
+                      {DAY_NAMES_ID[d]}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -645,8 +648,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-sm"
                 >
                   <div>
-                    <p className="font-bold text-slate-950 tabular-nums">
-                      {s.patrolDate.slice(0, 10)}
+                    <p className="font-bold text-slate-950">
+                      {DAY_NAMES_ID[s.dayOfWeek] ?? `Hari ${s.dayOfWeek}`}
                     </p>
                     <p className="text-xs text-slate-600">
                       {s.user.name}{' '}

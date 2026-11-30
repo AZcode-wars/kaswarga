@@ -31,6 +31,20 @@ export function getWibTimeString(now = new Date()): string {
   return `${hh}:${mm}`;
 }
 
+export const DAY_NAMES_ID = [
+  'Ahad',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+] as const;
+
+export function getPatrolDayOfWeekWIB(now = new Date()): number {
+  return getPatrolDateWIB(now).getUTCDay();
+}
+
 export function formatDateISO(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

@@ -11,7 +11,7 @@ export async function GET() {
 
   const [schedules, users] = await Promise.all([
     prisma.patrolSchedule.findMany({
-      orderBy: [{ patrolDate: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ dayOfWeek: 'asc' }, { createdAt: 'asc' }],
       include: {
         user: {
           select: {
@@ -48,27 +48,26 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const patrolDateStr = String(body.patrolDate ?? '').trim();
+    const dayOfWeek = Number.parseInt(String(body.dayOfWeek ?? -1), 10);
     const userId = String(body.userId ?? '').trim();
 
-    if (!patrolDateStr || !userId) {
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
       return NextResponse.json(
-        { error: 'Tanggal ronda dan warga wajib diisi.' },
+        { error: 'Hari ronda tidak valid (0 = Ahad s/d 6 = Sabtu).' },
         { status: 400 }
       );
     }
 
-    const patrolDate = new Date(`${patrolDateStr}T00:00:00.000Z`);
-    if (Number.isNaN(patrolDate.getTime())) {
+    if (!userId) {
       return NextResponse.json(
-        { error: 'Format tanggal tidak valid (YYYY-MM-DD).' },
+        { error: 'Warga / petugas piket wajib dipilih.' },
         { status: 400 }
       );
     }
 
     const schedule = await prisma.patrolSchedule.create({
       data: {
-        patrolDate,
+        dayOfWeek,
         userId,
       },
       include: {
@@ -89,7 +88,7 @@ export async function POST(req: Request) {
     console.error('Create schedule error:', error);
     const message =
       error instanceof Error && error.message.includes('Unique constraint')
-        ? 'Warga tersebut sudah dijadwalkan pada tanggal ini.'
+        ? 'Warga tersebut sudah dijadwalkan pada hari ini.'
         : 'Gagal menambahkan jadwal ronda.';
     return NextResponse.json({ error: message }, { status: 400 });
   }

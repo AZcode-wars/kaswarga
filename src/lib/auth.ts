@@ -2,7 +2,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from './prisma';
-import { getPatrolDateWIB } from './patrol-date';
+import { getPatrolDayOfWeekWIB } from './patrol-date';
 
 export const SESSION_COOKIE_NAME = 'kaswarga_session';
 
@@ -64,11 +64,11 @@ export async function hasPatrolAccessToday(
   role: UserRole
 ): Promise<boolean> {
   if (role === UserRole.RONDA) return true;
-  const patrolDate = getPatrolDateWIB();
+  const dayOfWeek = getPatrolDayOfWeekWIB();
   const schedule = await prisma.patrolSchedule.findUnique({
     where: {
-      patrolDate_userId: {
-        patrolDate,
+      dayOfWeek_userId: {
+        dayOfWeek,
         userId,
       },
     },
