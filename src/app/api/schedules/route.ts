@@ -25,8 +25,7 @@ export async function GET() {
       },
     }),
     prisma.user.findMany({
-      where: { role: { in: [UserRole.WARGA, UserRole.RONDA] } },
-      orderBy: { name: 'asc' },
+      orderBy: [{ role: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
         name: true,
@@ -49,7 +48,16 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const dayOfWeek = Number.parseInt(String(body.dayOfWeek ?? -1), 10);
-    const userId = String(body.userId ?? '').trim();
+
+    const rawUserIds: unknown[] = Array.isArray(body.userIds)
+      ? body.userIds
+      : body.userId
+        ? [body.userId]
+        : [];
+
+    const userIds = Array.from(
+      new Set(rawUserIds.map((id) => String(id).trim()).filter(Boolean))
+    );
 
     if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
       return NextResponse.json(
@@ -58,39 +66,28 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!userId) {
+    if (userIds.length === 0) {
       return NextResponse.json(
-        { error: 'Warga / petugas piket wajib dipilih.' },
+        { error: 'Pilih minimal satu warga / petugas piket.' },
         { status: 400 }
       );
     }
 
-    const schedule = await prisma.patrolSchedule.create({
-      data: {
+    const result = await prisma.patrolSchedule.createMany({
+      data: userIds.map((userId) => ({
         dayOfWeek,
         userId,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-            role: true,
-            house: { select: { houseNumber: true } },
-          },
-        },
-      },
+      })),
+      skipDuplicates: true,
     });
 
-    return NextResponse.json({ schedule }, { status: 201 });
-  } catch (error: unknown) {
+    return NextResponse.json({ addedCount: result.count }, { status: 201 });
+  } catch (error) {
     console.error('Create schedule error:', error);
-    const message =
-      error instanceof Error && error.message.includes('Unique constraint')
-        ? 'Warga tersebut sudah dijadwalkan pada hari ini.'
-        : 'Gagal menambahkan jadwal ronda.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Gagal menambahkan jadwal ronda.' },
+      { status: 400 }
+    );
   }
 }
 

@@ -74,7 +74,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
   // Form jadwal ronda (0 = Ahad, 1 = Senin, ..., 6 = Sabtu)
   const [scheduleDay, setScheduleDay] = useState<number>(1);
-  const [scheduleUserId, setScheduleUserId] = useState('');
+  const [scheduleUserIds, setScheduleUserIds] = useState<string[]>([]);
 
   // Buku Kas (Double-Bucket Ledger), Payout PG & Pengeluaran
   const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
@@ -111,9 +111,6 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       const data = await res.json();
       setSchedules(data.schedules);
       setPatrolUsers(data.users);
-      if (data.users.length > 0 && !scheduleUserId) {
-        setScheduleUserId(data.users[0].id);
-      }
     }
   }
 
@@ -185,16 +182,26 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     await loadHouses();
   }
 
+  function toggleScheduleUser(id: string) {
+    setScheduleUserIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
   async function handleAddSchedule(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (scheduleUserIds.length === 0) {
+      setError('Centang minimal satu warga / petugas untuk dijadwalkan.');
+      return;
+    }
     const res = await fetch('/api/schedules', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         dayOfWeek: scheduleDay,
-        userId: scheduleUserId,
+        userIds: scheduleUserIds,
       }),
     });
     const data = await res.json();
@@ -202,7 +209,10 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       setError(data.error || 'Gagal menambah jadwal.');
       return;
     }
-    setMessage('Jadwal ronda berhasil ditambahkan.');
+    setMessage(
+      `${data.addedCount ?? scheduleUserIds.length} petugas berhasil ditambahkan ke hari ${DAY_NAMES_ID[scheduleDay]}.`
+    );
+    setScheduleUserIds([]);
     await loadSchedules();
   }
 
@@ -615,57 +625,124 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Warga / Petugas Piket
+                  Pilih Warga / Petugas Piket ({scheduleUserIds.length} dipilih)
                 </label>
-                <select
-                  value={scheduleUserId}
-                  onChange={(e) => setScheduleUserId(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  {patrolUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}{' '}
-                      {u.house ? `(${u.house.houseNumber})` : '(Petugas)'}
-                    </option>
-                  ))}
-                </select>
+                {patrolUsers.length === 0 ? (
+                  <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    Belum ada akun warga terdaftar. Buat akun terlebih dahulu di
+                    tab <strong>Akun</strong> atau isi Nomor HP saat menambah
+                    rumah.
+                  </p>
+                ) : (
+                  <div className="mt-1.5 max-h-52 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                    {patrolUsers.map((u) => {
+                      const alreadyScheduled = schedules.some(
+                        (s) => s.dayOfWeek === scheduleDay && s.userId === u.id
+                      );
+                      const checked = scheduleUserIds.includes(u.id);
+                      return (
+                        <label
+                          key={u.id}
+                          className={`flex min-h-[40px] cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs transition-colors ${
+                            alreadyScheduled
+                              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                              : checked
+                                ? 'border-slate-900 bg-slate-50 text-slate-950'
+                                : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              disabled={alreadyScheduled}
+                              checked={alreadyScheduled || checked}
+                              onChange={() => toggleScheduleUser(u.id)}
+                              className="h-4 w-4 rounded border-slate-300"
+                            />
+                            <span className="font-semibold">
+                              {u.name}{' '}
+                              {u.house
+                                ? `(${u.house.houseNumber})`
+                                : `(${u.role})`}
+                            </span>
+                          </div>
+                          {alreadyScheduled && (
+                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              Terjadwal
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+                disabled={scheduleUserIds.length === 0}
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
               >
-                Tambahkan ke Jadwal
+                Tambahkan ke Jadwal ({scheduleUserIds.length})
               </button>
             </form>
 
-            <div className="space-y-2">
+            <div className="space-y-3">
               <h2 className="text-sm font-bold text-slate-950">
-                Jadwal Terdaftar ({schedules.length})
+                Jadwal Mingguan ({schedules.length} penugasan)
               </h2>
-              {schedules.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-sm"
-                >
-                  <div>
-                    <p className="font-bold text-slate-950">
-                      {DAY_NAMES_ID[s.dayOfWeek] ?? `Hari ${s.dayOfWeek}`}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      {s.user.name}{' '}
-                      {s.user.house ? `(${s.user.house.houseNumber})` : ''}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteSchedule(s.id)}
-                    aria-label={`Hapus jadwal ${s.user.name}`}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+              {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+                const daySchedules = schedules.filter(
+                  (s) => s.dayOfWeek === day
+                );
+                if (daySchedules.length === 0) return null;
+                return (
+                  <div
+                    key={day}
+                    className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Hapus</span>
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                      <p className="text-sm font-bold text-slate-950">
+                        {DAY_NAMES_ID[day]}
+                      </p>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        {daySchedules.length} petugas
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {daySchedules.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between py-2 text-xs"
+                        >
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {s.user.name}
+                            </p>
+                            <p className="text-slate-500">
+                              {s.user.house
+                                ? `Rumah ${s.user.house.houseNumber}`
+                                : s.user.role}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => handleDeleteSchedule(s.id)}
+                            aria-label={`Hapus jadwal ${s.user.name}`}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              {schedules.length === 0 && (
+                <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
+                  Belum ada jadwal ronda terdaftar.
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -985,7 +1062,10 @@ export default function BendaharaClient({ userName }: { userName: string }) {
         </button>
         <button
           type="button"
-          onClick={() => setTab('schedules')}
+          onClick={() => {
+            setTab('schedules');
+            loadSchedules();
+          }}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
             tab === 'schedules'
               ? 'bg-slate-900 text-white'
