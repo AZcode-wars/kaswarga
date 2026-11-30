@@ -62,6 +62,16 @@ function playBeep(success: boolean) {
   }
 }
 
+function vibrateSuccess() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([120, 60, 120]);
+    }
+  } catch {
+    // Ignore vibration errors on unsupported browsers
+  }
+}
+
 type FilterKey = 'all' | 'pending' | 'done';
 
 export default function RondaClient({
@@ -78,10 +88,13 @@ export default function RondaClient({
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [liveWibTime, setLiveWibTime] = useState('');
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
+  const [scanModal, setScanModal] = useState<{
+    kind: 'success' | 'already_scanned';
+    title: string;
+    detail: string;
+    amountText?: string;
   } | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const lastScannedTokenRef = useRef<string>('');
@@ -90,6 +103,12 @@ export default function RondaClient({
   useEffect(() => {
     notesRef.current = notes;
   }, [notes]);
+
+  useEffect(() => {
+    if (!errorToast) return;
+    const t = setTimeout(() => setErrorToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [errorToast]);
 
   async function loadStatus() {
     const res = await fetch('/api/patrol/status');
@@ -124,7 +143,7 @@ export default function RondaClient({
   async function submitScan(qrToken: string) {
     if (processing) return;
     setProcessing(true);
-    setFeedback(null);
+    setErrorToast(null);
 
     try {
       const res = await fetch('/api/patrol/scan', {
@@ -138,25 +157,34 @@ export default function RondaClient({
       const data = await res.json();
       if (!res.ok) {
         playBeep(false);
-        setFeedback({
-          type: 'error',
-          text: data.error || 'Scan ditolak.',
-        });
+        if (res.status === 409) {
+          setScanModal({
+            kind: 'already_scanned',
+            title: 'Rumah Sudah Dipindai',
+            detail:
+              data.error || 'Rumah ini sudah dipindai pada siklus malam ini.',
+          });
+        } else {
+          setErrorToast(data.error || 'Scan ditolak.');
+        }
       } else {
         playBeep(true);
-        setFeedback({
-          type: 'success',
-          text:
+        vibrateSuccess();
+        setScanModal({
+          kind: 'success',
+          title: 'Scan Ronda Berhasil',
+          detail: `Rumah ${data.houseNumber} — ${data.ownerName}`,
+          amountText:
             data.amountCollected > 0
-              ? `Rumah ${data.houseNumber} (${data.ownerName}) berhasil! Dipotong Rp ${data.amountCollected.toLocaleString('id-ID')}.`
-              : `Rumah ${data.houseNumber} (${data.ownerName}) tercatat hadir ronda (Saldo Rp 0).`,
+              ? `Dipotong Rp ${data.amountCollected.toLocaleString('id-ID')}`
+              : 'Tercatat hadir ronda (Saldo Rp 0)',
         });
         setNotes('');
         await loadStatus();
       }
     } catch {
       playBeep(false);
-      setFeedback({ type: 'error', text: 'Gagal terhubung ke server.' });
+      setErrorToast('Gagal terhubung ke server.');
     } finally {
       setProcessing(false);
       setTimeout(() => {
@@ -166,7 +194,7 @@ export default function RondaClient({
   }
 
   async function startCamera() {
-    setFeedback(null);
+    setErrorToast(null);
     try {
       const scanner = new Html5Qrcode('qr-reader');
       scannerRef.current = scanner;
@@ -182,10 +210,9 @@ export default function RondaClient({
       );
       setScanning(true);
     } catch {
-      setFeedback({
-        type: 'error',
-        text: 'Kamera belakang tidak dapat diakses. Pastikan izin kamera diaktifkan.',
-      });
+      setErrorToast(
+        'Kamera belakang tidak dapat diakses. Pastikan izin kamera diaktifkan.'
+      );
     }
   }
 
@@ -323,24 +350,6 @@ export default function RondaClient({
           )}
         </div>
 
-        {feedback && (
-          <div
-            role="status"
-            className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-sm font-medium ${
-              feedback.type === 'success'
-                ? 'border-emerald-600 bg-emerald-950 text-emerald-100'
-                : 'border-red-600 bg-red-950 text-red-100'
-            }`}
-          >
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
-            )}
-            <span>{feedback.text}</span>
-          </div>
-        )}
-
         {/* Progress & Checklist Rumah Malam Ini */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -422,6 +431,75 @@ export default function RondaClient({
           </div>
         </section>
       </main>
+
+      {/* Modal Box: Scan Sukses / Sudah Di-scan */}
+      {scanModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 text-center shadow-xl">
+            <div
+              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
+                scanModal.kind === 'success'
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : 'bg-amber-500/20 text-amber-400'
+              }`}
+            >
+              {scanModal.kind === 'success' ? (
+                <CheckCircle2 className="h-10 w-10" />
+              ) : (
+                <AlertCircle className="h-10 w-10" />
+              )}
+            </div>
+            <h3 className="mt-4 text-lg font-extrabold text-white">
+              {scanModal.title}
+            </h3>
+            <p className="mt-1.5 text-sm font-medium text-slate-200">
+              {scanModal.detail}
+            </p>
+            {scanModal.amountText && (
+              <p className="mt-2 inline-block rounded-lg bg-emerald-950 px-3 py-1 text-xs font-bold text-emerald-300 tabular-nums">
+                {scanModal.amountText}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setScanModal(null)}
+              className={`mt-5 min-h-[48px] w-full rounded-xl py-3 text-sm font-bold transition-colors ${
+                scanModal.kind === 'success'
+                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                  : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+              }`}
+            >
+              {scanModal.kind === 'success'
+                ? 'Lanjut Scan Berikutnya'
+                : 'Tutup'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification: Scan Gagal */}
+      {errorToast && (
+        <div
+          role="alert"
+          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-red-600 bg-red-950 px-4 py-3 text-xs font-semibold text-red-100 shadow-lg"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+            <span>{errorToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorToast(null)}
+            className="shrink-0 rounded px-2 py-1 text-[11px] text-red-300 hover:bg-red-900"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
     </div>
   );
 }
