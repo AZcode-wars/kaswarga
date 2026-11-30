@@ -111,6 +111,9 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       const data = await res.json();
       setSchedules(data.schedules);
       setPatrolUsers(data.users);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Gagal memuat daftar warga & jadwal ronda.');
     }
   }
 
