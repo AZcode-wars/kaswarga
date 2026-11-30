@@ -6,6 +6,12 @@ import {
   TopupStatus,
 } from '@/generated/prisma';
 import { prisma } from './prisma';
+import {
+  DAY_NAMES_ID,
+  formatDateISO,
+  getPatrolDateWIB,
+  getPatrolDayOfWeekWIB,
+} from './patrol-date';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -20,6 +26,12 @@ export interface KasSummary {
     digitalPg: number;
     cashHand: number;
   };
+  tonightPatrol: {
+    amount: number;
+    scannedHouses: number;
+    dayName: string;
+    patrolDate: string;
+  };
   totals: {
     inJimpitanPg: number;
     inJimpitanCash: number;
@@ -30,7 +42,10 @@ export interface KasSummary {
 }
 
 export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> {
-  const [housesAgg, pgTopupAgg, ledgerGroups] = await Promise.all([
+  const patrolDate = getPatrolDateWIB();
+  const dayName = DAY_NAMES_ID[getPatrolDayOfWeekWIB()] ?? '';
+
+  const [housesAgg, pgTopupAgg, ledgerGroups, tonightAgg] = await Promise.all([
     db.house.aggregate({ _sum: { activeBalance: true } }),
     db.topupTransaction.aggregate({
       where: {
@@ -42,6 +57,11 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
     db.kasLedger.groupBy({
       by: ['type', 'sourceBucket'],
       _sum: { amount: true },
+    }),
+    db.patrolLog.aggregate({
+      where: { patrolDate },
+      _sum: { amountCollected: true },
+      _count: { id: true },
     }),
   ]);
 
@@ -80,6 +100,12 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
       total: availableDigitalPg + availableCashHand,
       digitalPg: availableDigitalPg,
       cashHand: availableCashHand,
+    },
+    tonightPatrol: {
+      amount: tonightAgg._sum.amountCollected ?? 0,
+      scannedHouses: tonightAgg._count.id ?? 0,
+      dayName,
+      patrolDate: formatDateISO(patrolDate),
     },
     totals: {
       inJimpitanPg,

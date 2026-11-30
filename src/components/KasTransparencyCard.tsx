@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   ExternalLink,
+  Info,
   Lock,
+  Moon,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -18,6 +21,12 @@ export interface KasSummaryData {
     total: number;
     digitalPg: number;
     cashHand: number;
+  };
+  tonightPatrol?: {
+    amount: number;
+    scannedHouses: number;
+    dayName: string;
+    patrolDate: string;
   };
 }
 
@@ -39,14 +48,17 @@ export default function KasTransparencyCard({
   summary: KasSummaryData;
   entries: KasEntryItem[];
 }) {
+  const [showLockInfo, setShowLockInfo] = useState(false);
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3">
+        {/* Card 1: Total Jimpitan Seluruhnya */}
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-4">
           <div className="flex items-center gap-2 text-emerald-900">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
             <p className="text-xs font-bold uppercase tracking-wide">
-              Kas RT Sah (Siap Pakai)
+              Total Jimpitan Seluruhnya
             </p>
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-emerald-950 tabular-nums">
@@ -68,12 +80,57 @@ export default function KasTransparencyCard({
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-4">
-          <div className="flex items-center gap-2 text-amber-900">
-            <Lock className="h-4 w-4 shrink-0 text-amber-700" />
-            <p className="text-xs font-bold uppercase tracking-wide">
-              Titipan Warga Mengendap (Terkunci)
+        {/* Card 2: Total Jimpitan Malam Ini (Periode Ronda Berjalan) */}
+        {summary.tonightPatrol && (
+          <div className="rounded-xl bg-slate-900 p-4 text-white">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-200">
+                <Moon className="h-4 w-4 shrink-0 text-amber-400" />
+                <p className="text-xs font-bold uppercase tracking-wide">
+                  Total Jimpitan Malam {summary.tonightPatrol.dayName}
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
+                {summary.tonightPatrol.scannedHouses} rumah
+              </span>
+            </div>
+            <p className="mt-1.5 text-2xl font-extrabold text-white tabular-nums">
+              Rp {summary.tonightPatrol.amount.toLocaleString('id-ID')}
             </p>
+            <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+              Periode siklus ronda {summary.tonightPatrol.patrolDate}
+            </p>
+          </div>
+        )}
+
+        {/* Card 3: Saldo Terkunci + Ikon Info */}
+        <div className="relative rounded-xl border border-amber-200 bg-amber-50/90 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-900">
+              <Lock className="h-4 w-4 shrink-0 text-amber-700" />
+              <p className="text-xs font-bold uppercase tracking-wide">
+                Saldo Terkunci
+              </p>
+            </div>
+            <div className="group relative">
+              <button
+                type="button"
+                aria-label="Keterangan Saldo Terkunci"
+                onClick={() => setShowLockInfo((v) => !v)}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-amber-800 hover:bg-amber-200/70"
+              >
+                <Info className="h-4 w-4" />
+              </button>
+              <div
+                className={`absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-200 bg-slate-900 p-2.5 text-[11px] leading-relaxed text-white shadow-lg ${
+                  showLockInfo ? 'block' : 'hidden group-hover:block'
+                }`}
+              >
+                Saldo Terkunci adalah uang titipan warga yang sudah masuk
+                (QRIS/tunai) tetapi belum dipindai petugas ronda. Dana ini belum
+                bisa dicairkan atau dibelanjakan sebelum dipindai.
+              </div>
+            </div>
           </div>
           <p className="mt-1.5 text-xl font-bold text-amber-950 tabular-nums">
             Rp {summary.uncollected.total.toLocaleString('id-ID')}
