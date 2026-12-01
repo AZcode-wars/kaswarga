@@ -7,9 +7,9 @@ import {
   ExternalLink,
   Info,
   Lock,
-  Moon,
   ShieldCheck,
 } from 'lucide-react';
+import { TonightPatrolData } from './TonightPatrolCard';
 
 export interface KasSummaryData {
   uncollected: {
@@ -22,12 +22,7 @@ export interface KasSummaryData {
     digitalPg: number;
     cashHand: number;
   };
-  tonightPatrol?: {
-    amount: number;
-    scannedHouses: number;
-    dayName: string;
-    patrolDate: string;
-  };
+  tonightPatrol?: TonightPatrolData;
 }
 
 export interface KasEntryItem {
@@ -80,30 +75,7 @@ export default function KasTransparencyCard({
           </div>
         </div>
 
-        {/* Card 2: Total Jimpitan Malam Ini (Periode Ronda Berjalan) */}
-        {summary.tonightPatrol && (
-          <div className="rounded-xl bg-slate-900 p-4 text-white">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-slate-200">
-                <Moon className="h-4 w-4 shrink-0 text-amber-400" />
-                <p className="text-xs font-bold uppercase tracking-wide">
-                  Total Jimpitan {summary.tonightPatrol.dayName} Malam
-                </p>
-              </div>
-              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
-                {summary.tonightPatrol.scannedHouses} rumah
-              </span>
-            </div>
-            <p className="mt-1.5 text-2xl font-extrabold text-white tabular-nums">
-              Rp {summary.tonightPatrol.amount.toLocaleString('id-ID')}
-            </p>
-            <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
-              Periode siklus ronda {summary.tonightPatrol.patrolDate}
-            </p>
-          </div>
-        )}
-
-        {/* Card 3: Saldo Terkunci + Ikon Info */}
+        {/* Card 2: Saldo Terkunci + Ikon Info */}
         <div className="relative rounded-xl border border-amber-200 bg-amber-50/90 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-amber-900">

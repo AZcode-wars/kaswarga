@@ -27,6 +27,7 @@ import ChangePinCard from '@/components/ChangePinCard';
 import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
 import QrStickerCard from '@/components/QrStickerCard';
 import CurrencyInput from '@/components/CurrencyInput';
+import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { DAY_NAMES_ID } from '@/lib/patrol-date';
 
 interface House {
@@ -553,6 +554,10 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   Simpan Rumah
                 </button>
               </form>
+
+              {kasSummary?.tonightPatrol && (
+                <TonightPatrolCard data={kasSummary.tonightPatrol} />
+              )}
 
               <div className="space-y-2">
                 <h2 className="text-sm font-bold text-slate-950">

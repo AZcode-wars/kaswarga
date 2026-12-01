@@ -22,6 +22,7 @@ import KasTransparencyCard, {
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
 import CurrencyInput from '@/components/CurrencyInput';
+import TonightPatrolCard from '@/components/TonightPatrolCard';
 
 interface PatrolHistoryItem {
   id: string;
@@ -313,6 +314,10 @@ export default function WargaClient({
                 </p>
               )}
             </section>
+
+            {kasSummary?.tonightPatrol && (
+              <TonightPatrolCard data={kasSummary.tonightPatrol} />
+            )}
 
             {/* Riwayat Scan Ronda */}
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">

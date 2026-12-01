@@ -31,6 +31,20 @@ export interface KasSummary {
     scannedHouses: number;
     dayName: string;
     patrolDate: string;
+    scheduledUsers: {
+      id: string;
+      name: string;
+      houseNumber: string | null;
+    }[];
+    scannedLogs: {
+      id: string;
+      houseNumber: string;
+      ownerName: string;
+      amountCollected: number;
+      scannedAt: string;
+      notes: string | null;
+      patrolUserName: string;
+    }[];
   };
   totals: {
     inJimpitanPg: number;
@@ -43,27 +57,45 @@ export interface KasSummary {
 
 export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> {
   const patrolDate = getPatrolDateWIB();
-  const dayName = DAY_NAMES_ID[getPatrolDayOfWeekWIB()] ?? '';
+  const dayOfWeek = getPatrolDayOfWeekWIB();
+  const dayName = DAY_NAMES_ID[dayOfWeek] ?? '';
 
-  const [housesAgg, pgTopupAgg, ledgerGroups, tonightAgg] = await Promise.all([
-    db.house.aggregate({ _sum: { activeBalance: true } }),
-    db.topupTransaction.aggregate({
-      where: {
-        channel: TopupChannel.QRIS_PG,
-        status: TopupStatus.PAID,
-      },
-      _sum: { amount: true },
-    }),
-    db.kasLedger.groupBy({
-      by: ['type', 'sourceBucket'],
-      _sum: { amount: true },
-    }),
-    db.patrolLog.aggregate({
-      where: { patrolDate },
-      _sum: { amountCollected: true },
-      _count: { id: true },
-    }),
-  ]);
+  const [housesAgg, pgTopupAgg, ledgerGroups, scheduledRows, patrolLogRows] =
+    await Promise.all([
+      db.house.aggregate({ _sum: { activeBalance: true } }),
+      db.topupTransaction.aggregate({
+        where: {
+          channel: TopupChannel.QRIS_PG,
+          status: TopupStatus.PAID,
+        },
+        _sum: { amount: true },
+      }),
+      db.kasLedger.groupBy({
+        by: ['type', 'sourceBucket'],
+        _sum: { amount: true },
+      }),
+      db.patrolSchedule.findMany({
+        where: { dayOfWeek },
+        orderBy: { createdAt: 'asc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              house: { select: { houseNumber: true } },
+            },
+          },
+        },
+      }),
+      db.patrolLog.findMany({
+        where: { patrolDate },
+        orderBy: { scannedAt: 'desc' },
+        include: {
+          house: { select: { houseNumber: true, ownerName: true } },
+          patrolUser: { select: { name: true } },
+        },
+      }),
+    ]);
 
   const sumFor = (type: LedgerType, bucket: SourceBucket): number => {
     const found = ledgerGroups.find(
@@ -102,10 +134,24 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
       cashHand: availableCashHand,
     },
     tonightPatrol: {
-      amount: tonightAgg._sum.amountCollected ?? 0,
-      scannedHouses: tonightAgg._count.id ?? 0,
+      amount: patrolLogRows.reduce((acc, r) => acc + r.amountCollected, 0),
+      scannedHouses: patrolLogRows.length,
       dayName,
       patrolDate: formatDateISO(patrolDate),
+      scheduledUsers: scheduledRows.map((s) => ({
+        id: s.user.id,
+        name: s.user.name,
+        houseNumber: s.user.house?.houseNumber ?? null,
+      })),
+      scannedLogs: patrolLogRows.map((l) => ({
+        id: l.id,
+        houseNumber: l.house.houseNumber,
+        ownerName: l.house.ownerName,
+        amountCollected: l.amountCollected,
+        scannedAt: l.scannedAt.toISOString(),
+        notes: l.notes,
+        patrolUserName: l.patrolUser.name,
+      })),
     },
     totals: {
       inJimpitanPg,
