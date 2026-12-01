@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import WargaClient from './WargaClient';
+import LoadingScreen from '@/components/LoadingScreen';
 
 async function WargaContent() {
   const session = await getSession();
@@ -67,7 +68,7 @@ async function WargaContent() {
 
 export default function WargaPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-gray-500">Memuat...</div>}>
+    <Suspense fallback={<LoadingScreen />}>
       <WargaContent />
     </Suspense>
   );

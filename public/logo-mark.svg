@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 132" fill="none">
+  <!-- Left & bottom-left shield + K stem in Trust Navy (#0F172A) -->
+  <path
+    d="M18 14H36V82L58 104L74 88L84 98L58 122L18 84V14Z"
+    fill="#0F172A"
+  />
+  <!-- K diagonal arms in Trust Navy (#0F172A) -->
+  <path
+    d="M36 62L82 14H106L54 66L96 106H74L36 68V62Z"
+    fill="#0F172A"
+  />
+  <!-- Right shield accent curve in Gold/Amber (#B47B14) -->
+  <path
+    d="M88 38H102V84L88 98V80L90 78V38Z"
+    fill="#B47B14"
+  />
+</svg>

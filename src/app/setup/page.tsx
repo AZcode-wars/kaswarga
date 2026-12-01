@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import SetupClient from './SetupClient';
+import LoadingScreen from '@/components/LoadingScreen';
 
 async function SetupGuard() {
   await connection();
@@ -20,7 +21,7 @@ async function SetupGuard() {
 
 export default function SetupPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-slate-500">Memuat...</div>}>
+    <Suspense fallback={<LoadingScreen />}>
       <SetupGuard />
     </Suspense>
   );

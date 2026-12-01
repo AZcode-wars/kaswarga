@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
 import RondaClient from './RondaClient';
+import LoadingScreen from '@/components/LoadingScreen';
 
 async function RondaContent() {
   const session = await getSession();
@@ -22,7 +23,7 @@ async function RondaContent() {
 
 export default function RondaPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-gray-400">Memuat...</div>}>
+    <Suspense fallback={<LoadingScreen dark />}>
       <RondaContent />
     </Suspense>
   );

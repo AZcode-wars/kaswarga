@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { UserRole } from '@/generated/prisma';
 import { getSession } from '@/lib/auth';
 import BendaharaClient from './BendaharaClient';
+import LoadingScreen from '@/components/LoadingScreen';
 
 async function BendaharaGuard() {
   const session = await getSession();
@@ -18,7 +19,7 @@ async function BendaharaGuard() {
 
 export default function BendaharaPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-gray-500">Memuat...</div>}>
+    <Suspense fallback={<LoadingScreen />}>
       <BendaharaGuard />
     </Suspense>
   );

@@ -443,7 +443,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   </div>
                   <button
                     type="submit"
-                    className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+                    disabled={!cashAmount || Number(cashAmount) < 500}
+                    className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Aktifkan Saldo Tunai
                   </button>
@@ -549,7 +550,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+                  disabled={!houseNumber.trim() || !ownerName.trim()}
+                  className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Simpan Rumah
                 </button>
@@ -688,7 +690,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               <button
                 type="submit"
                 disabled={scheduleUserIds.length === 0}
-                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Tambahkan ke Jadwal ({scheduleUserIds.length})
               </button>
@@ -848,7 +850,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                disabled={!payoutAmount || Number(payoutAmount) <= 0 || !payoutBank.trim()}
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Cairkan dari PG
               </button>
@@ -923,8 +926,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               />
               <button
                 type="submit"
-                disabled={expenseUploadStatus === 'uploading'}
-                className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                disabled={
+                  expenseUploadStatus === 'uploading' ||
+                  !expenseAmount ||
+                  Number(expenseAmount) <= 0 ||
+                  !expenseDesc.trim()
+                }
+                className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {expenseUploadStatus === 'uploading'
                   ? 'Mengunggah...'
@@ -1026,7 +1034,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                disabled={
+                  !newUserName.trim() ||
+                  !newUserPhone.trim() ||
+                  newUserPin.length < 6 ||
+                  (newUserRole === 'WARGA' && !newUserHouseId)
+                }
+                className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Buat Akun
               </button>
