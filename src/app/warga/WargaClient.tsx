@@ -212,9 +212,18 @@ export default function WargaClient({
     <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24">
       {/* Header */}
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <div>
-          <h1 className="text-base font-bold text-slate-950">KasWarga</h1>
-          <p className="text-xs text-slate-600">{userName}</p>
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/logo-mark.svg"
+            alt="Logo KasWarga"
+            className="h-8 w-8 shrink-0 object-contain"
+          />
+          <div>
+            <h1 className="text-base font-bold leading-tight text-slate-950">
+              KasWarga
+            </h1>
+            <p className="text-xs text-slate-600">{userName}</p>
+          </div>
         </div>
         <button
           onClick={handleLogout}
@@ -425,8 +434,19 @@ export default function WargaClient({
 
             {!activeQris ? (
               <form onSubmit={handleCreateQris} className="space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  {['2000', '5000', '10000'].map((preset) => (
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    '5000',
+                    '10000',
+                    '15000',
+                    '20000',
+                    '25000',
+                    '30000',
+                    '35000',
+                    '40000',
+                    '45000',
+                    '50000',
+                  ].map((preset) => (
                     <button
                       key={preset}
                       type="button"

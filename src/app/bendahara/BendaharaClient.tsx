@@ -479,11 +479,20 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       <div className="mx-auto min-h-screen w-full max-w-md pb-24 md:max-w-none md:pl-64 md:pb-8 print:max-w-none print:pl-0 print:pb-0">
         {/* Mobile Header */}
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden print:hidden">
-          <div>
-            <h1 className="text-base font-bold text-slate-950">
-              Dashboard Bendahara
-            </h1>
-            <p className="text-xs text-slate-600">{userName}</p>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/logo-mark.svg"
+              alt="Logo KasWarga"
+              className="h-8 w-8 shrink-0 object-contain"
+            />
+            <div>
+              <h1 className="text-base font-bold leading-tight text-slate-950">
+                KasWarga
+              </h1>
+              <p className="text-xs text-slate-600">
+                Bendahara • {userName}
+              </p>
+            </div>
           </div>
           <button
             onClick={handleLogout}
