@@ -652,12 +652,37 @@ export default function BendaharaClient({ userName }: { userName: string }) {
           }
 
           return (
-            <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-              <div className="space-y-4 md:col-span-5">
-                <form
-                  onSubmit={handleAddHouse}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
-                >
+            <div className="space-y-4 md:space-y-6">
+              {loadingKas ? (
+                <div className="rounded-xl bg-slate-900 p-4 text-white md:flex md:items-center md:justify-between md:px-6 md:py-5">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-4">
+                      <Skeleton className="h-3.5 w-48 bg-slate-700" />
+                      <Skeleton className="h-6 w-20 rounded-full bg-slate-700 md:hidden" />
+                    </div>
+                    <Skeleton className="h-7 w-32 bg-slate-700 md:hidden" />
+                    <Skeleton className="h-3 w-56 bg-slate-800" />
+                  </div>
+                  <div className="hidden md:flex md:items-center md:gap-4">
+                    <div className="space-y-2 text-right">
+                      <Skeleton className="ml-auto h-8 w-36 bg-slate-700" />
+                      <Skeleton className="ml-auto h-3 w-40 bg-slate-800" />
+                    </div>
+                    <Skeleton className="h-9 w-9 rounded-lg bg-slate-800" />
+                  </div>
+                </div>
+              ) : (
+                kasSummary?.tonightPatrol && (
+                  <TonightPatrolCard data={kasSummary.tonightPatrol} wide />
+                )
+              )}
+
+              <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
+                <div className="space-y-4 md:col-span-5">
+                  <form
+                    onSubmit={handleAddHouse}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+                  >
                 <div>
                   <h2 className="text-sm font-bold text-slate-950">
                     Tambah Rumah Baru
@@ -718,21 +743,6 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   Simpan Rumah
                 </button>
               </form>
-
-                {loadingKas ? (
-                  <div className="rounded-xl bg-slate-900 p-4 text-white">
-                    <div className="flex items-center justify-between">
-                      <Skeleton className="h-3.5 w-44 bg-slate-700" />
-                      <Skeleton className="h-6 w-20 rounded-full bg-slate-700" />
-                    </div>
-                    <Skeleton className="mt-3 h-7 w-32 bg-slate-700" />
-                    <Skeleton className="mt-2 h-3 w-52 bg-slate-800" />
-                  </div>
-                ) : (
-                  kasSummary?.tonightPatrol && (
-                    <TonightPatrolCard data={kasSummary.tonightPatrol} />
-                  )
-                )}
               </div>
 
               <div className="space-y-2 md:col-span-7">
@@ -789,6 +799,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                     </button>
                   ))
                 )}
+              </div>
               </div>
             </div>
           );
