@@ -27,11 +27,12 @@ export default function QrStickerCard({
         </div>
 
         {/* Body QR */}
-        <div className="flex flex-1 flex-col items-center justify-center px-5 py-6 print:py-8">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs print:p-5 print:shadow-none">
+        <div className="flex flex-1 flex-col items-center justify-center px-5 py-4 print:px-6 print:py-5">
+          <div className="w-full max-w-[260px] rounded-xl border border-slate-200 bg-white p-3 shadow-2xs print:max-w-[290px] print:p-4 print:shadow-none">
             <QRCodeSVG
               value={qrToken}
-              size={180}
+              size={280}
+              className="h-auto w-full"
               fgColor="#0F172A"
               bgColor="#FFFFFF"
               level="M"
