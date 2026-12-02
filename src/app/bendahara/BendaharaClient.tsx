@@ -28,6 +28,7 @@ import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
 import QrStickerCard from '@/components/QrStickerCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DAY_NAMES_ID } from '@/lib/patrol-date';
 
 interface House {
@@ -64,6 +65,9 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   const [houses, setHouses] = useState<House[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [patrolUsers, setPatrolUsers] = useState<PatrolUser[]>([]);
+  const [loadingHouses, setLoadingHouses] = useState(true);
+  const [loadingSchedules, setLoadingSchedules] = useState(true);
+  const [loadingKas, setLoadingKas] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -107,31 +111,43 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   const [toast, setToast] = useState('');
 
   async function loadHouses() {
-    const res = await fetch('/api/houses');
-    if (res.ok) {
-      const data = await res.json();
-      setHouses(data.houses);
+    try {
+      const res = await fetch('/api/houses');
+      if (res.ok) {
+        const data = await res.json();
+        setHouses(data.houses);
+      }
+    } finally {
+      setLoadingHouses(false);
     }
   }
 
   async function loadSchedules() {
-    const res = await fetch('/api/schedules');
-    if (res.ok) {
-      const data = await res.json();
-      setSchedules(data.schedules);
-      setPatrolUsers(data.users);
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Gagal memuat daftar warga & jadwal ronda.');
+    try {
+      const res = await fetch('/api/schedules');
+      if (res.ok) {
+        const data = await res.json();
+        setSchedules(data.schedules);
+        setPatrolUsers(data.users);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Gagal memuat daftar warga & jadwal ronda.');
+      }
+    } finally {
+      setLoadingSchedules(false);
     }
   }
 
   async function loadKas() {
-    const res = await fetch('/api/kas/summary');
-    if (res.ok) {
-      const data = await res.json();
-      setKasSummary(data.summary);
-      setKasEntries(data.entries);
+    try {
+      const res = await fetch('/api/kas/summary');
+      if (res.ok) {
+        const data = await res.json();
+        setKasSummary(data.summary);
+        setKasEntries(data.entries);
+      }
+    } finally {
+      setLoadingKas(false);
     }
   }
 
@@ -349,27 +365,149 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     }
   }
 
-  return (
-    <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 pb-24 print:max-w-none print:bg-white print:pb-0">
-      {/* Header */}
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur print:hidden">
-        <div>
-          <h1 className="text-base font-bold text-slate-950">
-            Dashboard Bendahara
-          </h1>
-          <p className="text-xs text-slate-600">{userName}</p>
-        </div>
-        <button
-          onClick={handleLogout}
-          aria-label="Keluar dari akun"
-          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>Keluar</span>
-        </button>
-      </header>
+  const navItems: {
+    key: TabKey;
+    label: string;
+    title: string;
+    icon: typeof Home;
+    onSelect?: () => void;
+  }[] = [
+    {
+      key: 'houses',
+      label: 'Rumah',
+      title: 'Data Rumah & Jimpitan',
+      icon: Home,
+      onSelect: () => setSelectedHouseId(null),
+    },
+    {
+      key: 'accounts',
+      label: 'Akun',
+      title: 'Manajemen Akun & PIN',
+      icon: Users,
+    },
+    {
+      key: 'schedules',
+      label: 'Jadwal',
+      title: 'Jadwal Ronda Mingguan',
+      icon: CalendarDays,
+      onSelect: () => loadSchedules(),
+    },
+    {
+      key: 'print',
+      label: 'Cetak QR',
+      title: 'Cetak Stiker QR Rumah',
+      icon: Printer,
+    },
+    {
+      key: 'kas',
+      label: 'Buku Kas',
+      title: 'Buku Kas & Pengeluaran',
+      icon: BookOpen,
+      onSelect: () => loadKas(),
+    },
+  ];
 
-      <main className="space-y-4 p-4 print:p-0">
+  const activeNav = navItems.find((item) => item.key === tab) ?? navItems[0];
+
+  return (
+    <div className="min-h-screen w-full bg-slate-50 print:bg-white">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-64 md:flex-col md:border-r md:border-slate-200 md:bg-white print:hidden">
+        <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-4">
+          <img
+            src="/logo-mark.svg"
+            alt="Logo KasWarga"
+            className="h-9 w-9 shrink-0 object-contain"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-slate-950">
+              KasWarga
+            </p>
+            <p className="truncate text-[11px] font-medium text-slate-500">
+              Dashboard Bendahara
+            </p>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Sidebar Bendahara"
+          className="flex-1 space-y-1 p-3"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setTab(item.key);
+                  item.onSelect?.();
+                }}
+                className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-slate-200 p-4">
+          <div className="mb-3 rounded-xl bg-slate-50 px-3 py-2.5">
+            <p className="truncate text-xs font-bold text-slate-950">
+              {userName}
+            </p>
+            <p className="text-[11px] text-slate-500">Bendahara RT</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Keluar dari akun"
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Keluar</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="mx-auto min-h-screen w-full max-w-md pb-24 md:max-w-none md:pl-64 md:pb-8 print:max-w-none print:pl-0 print:pb-0">
+        {/* Mobile Header */}
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden print:hidden">
+          <div>
+            <h1 className="text-base font-bold text-slate-950">
+              Dashboard Bendahara
+            </h1>
+            <p className="text-xs text-slate-600">{userName}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            aria-label="Keluar dari akun"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Keluar</span>
+          </button>
+        </header>
+
+        {/* Desktop Header */}
+        <header className="hidden md:sticky md:top-0 md:z-10 md:flex md:items-center md:justify-between md:border-b md:border-slate-200 md:bg-white/95 md:px-8 md:py-4 md:backdrop-blur print:hidden">
+          <div>
+            <h1 className="text-lg font-bold text-slate-950">
+              {activeNav.title}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Panel Administrasi Bendahara • {userName}
+            </p>
+          </div>
+        </header>
+
+        <main className="space-y-4 p-4 md:mx-auto md:max-w-5xl md:p-8 print:max-w-none print:p-0">
         {message && (
           <div
             role="status"
@@ -514,11 +652,12 @@ export default function BendaharaClient({ userName }: { userName: string }) {
           }
 
           return (
-            <div className="space-y-4">
-              <form
-                onSubmit={handleAddHouse}
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
-              >
+            <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
+              <div className="space-y-4 md:col-span-5">
+                <form
+                  onSubmit={handleAddHouse}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+                >
                 <div>
                   <h2 className="text-sm font-bold text-slate-950">
                     Tambah Rumah Baru
@@ -580,45 +719,76 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 </button>
               </form>
 
-              {kasSummary?.tonightPatrol && (
-                <TonightPatrolCard data={kasSummary.tonightPatrol} />
-              )}
+                {loadingKas ? (
+                  <div className="rounded-xl bg-slate-900 p-4 text-white">
+                    <div className="flex items-center justify-between">
+                      <Skeleton className="h-3.5 w-44 bg-slate-700" />
+                      <Skeleton className="h-6 w-20 rounded-full bg-slate-700" />
+                    </div>
+                    <Skeleton className="mt-3 h-7 w-32 bg-slate-700" />
+                    <Skeleton className="mt-2 h-3 w-52 bg-slate-800" />
+                  </div>
+                ) : (
+                  kasSummary?.tonightPatrol && (
+                    <TonightPatrolCard data={kasSummary.tonightPatrol} />
+                  )
+                )}
+              </div>
 
-              <div className="space-y-2">
-                <h2 className="text-sm font-bold text-slate-950">
-                  Daftar Rumah ({houses.length})
-                </h2>
-                {houses.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => {
-                      setMessage('');
-                      setError('');
-                      setSelectedHouseId(h.id);
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-950">
-                        {h.houseNumber} — {h.ownerName}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                        Saldo:{' '}
-                        <strong className="text-slate-900">
-                          Rp {h.activeBalance.toLocaleString('id-ID')}
-                        </strong>{' '}
-                        • Tarif: Rp {h.dailyRate.toLocaleString('id-ID')}/malam
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="rounded-lg border border-slate-100 bg-white p-1">
-                        <QRCodeSVG value={h.qrToken} size={44} />
+              <div className="space-y-2 md:col-span-7">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-950">
+                    Daftar Rumah ({loadingHouses ? '...' : houses.length})
+                  </h2>
+                </div>
+                {loadingHouses ? (
+                  <div className="space-y-2">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div
+                        key={i}
+                        className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5"
+                      >
+                        <div className="space-y-2">
+                          <Skeleton className="h-4 w-44" />
+                          <Skeleton className="h-3 w-56" />
+                        </div>
+                        <Skeleton className="h-12 w-12 rounded-lg" />
                       </div>
-                      <ChevronRight className="h-4 w-4 text-slate-400" />
-                    </div>
-                  </button>
-                ))}
+                    ))}
+                  </div>
+                ) : (
+                  houses.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => {
+                        setMessage('');
+                        setError('');
+                        setSelectedHouseId(h.id);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-950">
+                          {h.houseNumber} — {h.ownerName}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                          Saldo:{' '}
+                          <strong className="text-slate-900">
+                            Rp {h.activeBalance.toLocaleString('id-ID')}
+                          </strong>{' '}
+                          • Tarif: Rp {h.dailyRate.toLocaleString('id-ID')}/malam
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="rounded-lg border border-slate-100 bg-white p-1">
+                          <QRCodeSVG value={h.qrToken} size={44} />
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </div>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           );
@@ -626,10 +796,10 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
         {/* TAB 3: Jadwal Ronda */}
         {tab === 'schedules' && (
-          <div className="space-y-4">
+          <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
             <form
               onSubmit={handleAddSchedule}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-5"
             >
               <div>
                 <h2 className="text-base font-bold text-slate-950">
@@ -719,62 +889,87 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </button>
             </form>
 
-            <div className="space-y-3">
+            <div className="space-y-3 md:col-span-7">
               <h2 className="text-sm font-bold text-slate-950">
-                Jadwal Mingguan ({schedules.length} penugasan)
+                Jadwal Mingguan ({loadingSchedules ? '...' : `${schedules.length} penugasan`})
               </h2>
-              {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-                const daySchedules = schedules.filter(
-                  (s) => s.dayOfWeek === day
-                );
-                if (daySchedules.length === 0) return null;
-                return (
-                  <div
-                    key={day}
-                    className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
-                  >
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <p className="text-sm font-bold text-slate-950">
-                        {DAY_NAMES_ID[day]}
-                      </p>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        {daySchedules.length} petugas
-                      </span>
-                    </div>
-                    <div className="divide-y divide-slate-100">
-                      {daySchedules.map((s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between py-2 text-xs"
-                        >
-                          <div>
-                            <p className="font-semibold text-slate-900">
-                              {s.user.name}
-                            </p>
-                            <p className="text-slate-500">
-                              {s.user.house
-                                ? `Rumah ${s.user.house.houseNumber}`
-                                : s.user.role}
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => handleDeleteSchedule(s.id)}
-                            aria-label={`Hapus jadwal ${s.user.name}`}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Hapus</span>
-                          </button>
+              {loadingSchedules ? (
+                <div className="space-y-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <Skeleton className="h-4 w-24" />
+                        <Skeleton className="h-5 w-16 rounded-full" />
+                      </div>
+                      <div className="flex items-center justify-between py-1">
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-3.5 w-32" />
+                          <Skeleton className="h-3 w-20" />
                         </div>
-                      ))}
+                        <Skeleton className="h-8 w-16 rounded-lg" />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-              {schedules.length === 0 && (
-                <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
-                  Belum ada jadwal ronda terdaftar.
-                </p>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+                    const daySchedules = schedules.filter(
+                      (s) => s.dayOfWeek === day
+                    );
+                    if (daySchedules.length === 0) return null;
+                    return (
+                      <div
+                        key={day}
+                        className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                          <p className="text-sm font-bold text-slate-950">
+                            {DAY_NAMES_ID[day]}
+                          </p>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                            {daySchedules.length} petugas
+                          </span>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {daySchedules.map((s) => (
+                            <div
+                              key={s.id}
+                              className="flex items-center justify-between py-2 text-xs"
+                            >
+                              <div>
+                                <p className="font-semibold text-slate-900">
+                                  {s.user.name}
+                                </p>
+                                <p className="text-slate-500">
+                                  {s.user.house
+                                    ? `Rumah ${s.user.house.houseNumber}`
+                                    : s.user.role}
+                                </p>
+                              </div>
+                              <button
+                                onClick={() => handleDeleteSchedule(s.id)}
+                                aria-label={`Hapus jadwal ${s.user.name}`}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Hapus</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {schedules.length === 0 && (
+                    <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
+                      Belum ada jadwal ronda terdaftar.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -797,37 +992,87 @@ export default function BendaharaClient({ userName }: { userName: string }) {
               </p>
             </div>
 
-            {Array.from(
-              { length: Math.ceil(houses.length / 2) },
-              (_, pageIdx) => {
-                const pair = houses.slice(pageIdx * 2, pageIdx * 2 + 2);
-                return (
+            {loadingHouses ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {[0, 1].map((i) => (
                   <div
-                    key={pageIdx}
-                    className="space-y-4 print:grid print:h-[192mm] print:grid-cols-2 print:gap-5 print:space-y-0 print:break-after-page last:print:break-after-auto"
+                    key={i}
+                    className="flex flex-col items-center space-y-3 rounded-xl border border-slate-200 bg-white p-6"
                   >
-                    {pair.map((h) => (
-                      <QrStickerCard
-                        key={h.id}
-                        houseNumber={h.houseNumber}
-                        ownerName={h.ownerName}
-                        qrToken={h.qrToken}
-                      />
-                    ))}
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-44 w-44 rounded-xl" />
+                    <Skeleton className="h-3.5 w-40" />
                   </div>
-                );
-              }
+                ))}
+              </div>
+            ) : (
+              Array.from(
+                { length: Math.ceil(houses.length / 2) },
+                (_, pageIdx) => {
+                  const pair = houses.slice(pageIdx * 2, pageIdx * 2 + 2);
+                  return (
+                    <div
+                      key={pageIdx}
+                      className="space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 print:grid print:h-[192mm] print:grid-cols-2 print:gap-5 print:space-y-0 print:break-after-page last:print:break-after-auto"
+                    >
+                      {pair.map((h) => (
+                        <QrStickerCard
+                          key={h.id}
+                          houseNumber={h.houseNumber}
+                          ownerName={h.ownerName}
+                          qrToken={h.qrToken}
+                        />
+                      ))}
+                    </div>
+                  );
+                }
+              )
             )}
           </div>
         )}
 
         {/* TAB 5: Buku Kas, Payout PG & Pengeluaran */}
         {tab === 'kas' && (
-          <div className="space-y-4">
-            {kasSummary && (
-              <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
-            )}
+          <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
+            <div className="md:col-span-7">
+              {loadingKas ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    {[0, 1].map((i) => (
+                      <div
+                        key={i}
+                        className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
+                      >
+                        <Skeleton className="h-3 w-24" />
+                        <Skeleton className="h-6 w-28" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                    <Skeleton className="h-4 w-36" />
+                    {[0, 1, 2, 3].map((i) => (
+                      <div
+                        key={i}
+                        className="flex items-center justify-between border-t border-slate-100 pt-3"
+                      >
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-3.5 w-44" />
+                          <Skeleton className="h-3 w-28" />
+                        </div>
+                        <Skeleton className="h-4 w-20" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                kasSummary && (
+                  <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
+                )
+              )}
+            </div>
 
+            <div className="space-y-4 md:col-span-5">
             {/* Form Payout PG dengan Guardrail */}
             <form
               onSubmit={handlePayoutPg}
@@ -962,12 +1207,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   : 'Simpan Pengeluaran'}
               </button>
             </form>
+            </div>
           </div>
         )}
 
         {/* TAB 6 (Header): Manajemen Akun & Ganti PIN */}
         {tab === 'accounts' && (
-          <div className="space-y-4">
+          <div className="space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0">
             <form
               onSubmit={handleCreateUser}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
@@ -1119,7 +1365,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-950 px-4 py-3 text-xs font-semibold text-emerald-50 shadow-lg print:hidden"
+          className="fixed bottom-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-950 px-4 py-3 text-xs font-semibold text-emerald-50 shadow-lg md:bottom-6 md:left-[calc(50%+8rem)] print:hidden"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -1135,81 +1381,35 @@ export default function BendaharaClient({ userName }: { userName: string }) {
         </div>
       )}
 
-      {/* Bottom Navigation Bar */}
+      {/* Bottom Navigation Bar (Mobile Only) */}
       <nav
         aria-label="Navigasi Bendahara"
-        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white px-1.5 py-1.5 print:hidden"
+        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white px-1.5 py-1.5 md:hidden print:hidden"
       >
-        <button
-          type="button"
-          onClick={() => {
-            setTab('houses');
-            setSelectedHouseId(null);
-          }}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
-            tab === 'houses'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Home className="h-4 w-4" />
-          <span>Rumah</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('accounts')}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
-            tab === 'accounts'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          <span>Akun</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setTab('schedules');
-            loadSchedules();
-          }}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
-            tab === 'schedules'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <CalendarDays className="h-4 w-4" />
-          <span>Jadwal</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('print')}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
-            tab === 'print'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Printer className="h-4 w-4" />
-          <span>Cetak QR</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setTab('kas');
-            loadKas();
-          }}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
-            tab === 'kas'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <BookOpen className="h-4 w-4" />
-          <span>Buku Kas</span>
-        </button>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setTab(item.key);
+                item.onSelect?.();
+              }}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-semibold transition-colors ${
+                isActive
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </nav>
+      </div>
     </div>
   );
 }

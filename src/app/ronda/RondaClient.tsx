@@ -14,6 +14,7 @@ import {
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface ChecklistHouse {
   id: string;
@@ -278,7 +279,15 @@ export default function RondaClient({
 
       <main className="space-y-4 p-4">
         {/* Info Jam Ronda */}
-        {statusData && (
+        {!statusData ? (
+          <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-48 bg-slate-800" />
+              <Skeleton className="h-5 w-20 bg-slate-800" />
+            </div>
+            <Skeleton className="h-3 w-64 bg-slate-800" />
+          </div>
+        ) : (
           <div
             className={`rounded-xl border p-3.5 text-xs ${
               statusData.withinWindow
@@ -392,7 +401,21 @@ export default function RondaClient({
           </div>
 
           <div className="space-y-2">
-            {filteredChecklist.map((h) => (
+            {!statusData ? (
+              [0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 p-3.5"
+                >
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-40 bg-slate-800" />
+                    <Skeleton className="h-3 w-32 bg-slate-800" />
+                  </div>
+                  <Skeleton className="h-6 w-16 rounded-md bg-slate-800" />
+                </div>
+              ))
+            ) : (
+              filteredChecklist.map((h) => (
               <div
                 key={h.id}
                 className={`flex items-center justify-between rounded-xl border p-3.5 text-sm ${
@@ -427,7 +450,8 @@ export default function RondaClient({
                   {h.scanned ? 'SUDAH' : 'BELUM'}
                 </span>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
       </main>

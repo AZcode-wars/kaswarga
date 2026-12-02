@@ -23,6 +23,7 @@ import KasTransparencyCard, {
 import ChangePinCard from '@/components/ChangePinCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface PatrolHistoryItem {
   id: string;
@@ -315,8 +316,19 @@ export default function WargaClient({
               )}
             </section>
 
-            {kasSummary?.tonightPatrol && (
-              <TonightPatrolCard data={kasSummary.tonightPatrol} />
+            {!kasSummary ? (
+              <div className="rounded-xl bg-slate-900 p-4 text-white">
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-44 bg-slate-700" />
+                  <Skeleton className="h-6 w-20 rounded-full bg-slate-700" />
+                </div>
+                <Skeleton className="mt-3 h-7 w-32 bg-slate-700" />
+                <Skeleton className="mt-2 h-3 w-52 bg-slate-800" />
+              </div>
+            ) : (
+              kasSummary.tonightPatrol && (
+                <TonightPatrolCard data={kasSummary.tonightPatrol} />
+              )
             )}
 
             {/* Riwayat Scan Ronda */}
@@ -527,7 +539,35 @@ export default function WargaClient({
             {kasSummary ? (
               <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
             ) : (
-              <p className="text-xs text-slate-500">Memuat laporan kas...</p>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  {[0, 1].map((i) => (
+                    <div
+                      key={i}
+                      className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
+                    >
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-6 w-28" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                  <Skeleton className="h-4 w-36" />
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between border-t border-slate-100 pt-3"
+                    >
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-3.5 w-44" />
+                        <Skeleton className="h-3 w-28" />
+                      </div>
+                      <Skeleton className="h-4 w-20" />
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </section>
         )}
