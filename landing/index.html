@@ -1,0 +1,1653 @@
+<!doctype html>
+<html lang="id" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KasWarga — Jimpitan Digital &amp; Buku Kas Warga Transparan</title>
+    <meta
+      name="description"
+      content="KasWarga adalah sistem jimpitan digital dan pengelolaan kas warga RT/RW berbasis stiker QR statis rumah, pembayaran QRIS otomatis, dan buku kas transparan."
+    />
+
+    <!-- Google Fonts: IBM Plex Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: [
+                '"IBM Plex Sans"',
+                "ui-sans-serif",
+                "system-ui",
+                "sans-serif",
+              ],
+            },
+            colors: {
+              primary: "#0F172A",
+              secondary: "#1E3A8A",
+              accent: "#A16207",
+              background: "#F8FAFC",
+              foreground: "#020617",
+              muted: "#E8ECF1",
+              "muted-foreground": "#475569",
+              border: "#E2E8F0",
+            },
+          },
+        },
+      };
+    </script>
+
+    <style>
+      :root {
+        --color-primary: #0f172a;
+        --color-secondary: #1e3a8a;
+        --color-accent: #a16207;
+        --color-background: #f8fafc;
+        --color-foreground: #020617;
+        --color-card: #ffffff;
+        --color-muted: #e8ecf1;
+        --color-muted-foreground: #475569;
+        --color-border: #e2e8f0;
+      }
+
+      html {
+        scroll-snap-type: y proximity;
+        scroll-padding-top: 68px;
+      }
+
+      main > section,
+      footer {
+        scroll-snap-align: start;
+      }
+
+      body {
+        background-color: var(--color-background);
+        color: var(--color-foreground);
+        font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+        overflow-x: hidden;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      [role="tab"]:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid #0f172a;
+        outline-offset: 2px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+          scroll-snap-type: none;
+        }
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="antialiased selection:bg-primary selection:text-white">
+    <!-- Skip to main content for keyboard accessibility -->
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+    >
+      Langsung ke konten utama
+    </a>
+
+    <!-- Sticky Navbar -->
+    <header
+      class="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md"
+    >
+      <div
+        class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8"
+      >
+        <a
+          href="#"
+          class="flex items-center gap-2.5 text-primary transition-opacity duration-200 hover:opacity-85"
+        >
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-white shadow-sm"
+          >
+            <img
+              src="logo-mark.svg"
+              alt="Logo KasWarga"
+              class="h-full w-full translate-x-[2px] object-contain"
+            />
+          </div>
+          <div class="leading-tight">
+            <span class="block text-base font-bold tracking-tight text-primary"
+              >KasWarga</span
+            >
+            <span class="block text-[11px] font-medium text-muted-foreground"
+              >Jimpitan Digital</span
+            >
+          </div>
+        </a>
+
+        <!-- Desktop Navigation -->
+        <nav
+          aria-label="Navigasi utama"
+          class="hidden items-center gap-7 md:flex"
+        >
+          <a
+            href="#fitur"
+            class="text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-primary"
+            >Fitur</a
+          >
+          <a
+            href="#cara-kerja"
+            class="text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-primary"
+            >Cara Kerja</a
+          >
+          <a
+            href="#skema-biaya"
+            class="text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-primary"
+            >Skema Biaya</a
+          >
+          <a
+            href="#kebijakan"
+            class="text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-primary"
+            >Kebijakan</a
+          >
+          <a
+            href="#kontak"
+            class="text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-primary"
+            >Kontak</a
+          >
+        </nav>
+
+        <!-- Desktop CTAs -->
+        <div class="hidden items-center gap-3 md:flex">
+          <a
+            href="https://kaswarga-eight.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-800"
+          >
+            <span>Demo Aplikasi</span>
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+              />
+              <polyline points="15 3 21 3 21 9" />
+              <line x1="10" y1="14" x2="21" y2="3" />
+            </svg>
+          </a>
+        </div>
+
+        <!-- Mobile Menu Button -->
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="mobile-menu"
+          aria-label="Buka menu navigasi"
+          class="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border text-primary transition-colors duration-200 hover:bg-muted md:hidden"
+        >
+          <svg
+            id="menu-icon-open"
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+          <svg
+            id="menu-icon-close"
+            class="hidden h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Mobile Navigation Drawer -->
+      <div
+        id="mobile-menu"
+        class="hidden border-t border-border bg-white px-4 py-4 md:hidden"
+      >
+        <nav aria-label="Navigasi seluler" class="flex flex-col gap-3">
+          <a
+            href="#fitur"
+            class="mobile-nav-link rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+            >Fitur</a
+          >
+          <a
+            href="#cara-kerja"
+            class="mobile-nav-link rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+            >Cara Kerja</a
+          >
+          <a
+            href="#skema-biaya"
+            class="mobile-nav-link rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+            >Skema Biaya</a
+          >
+          <a
+            href="#kebijakan"
+            class="mobile-nav-link rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+            >Kebijakan</a
+          >
+          <a
+            href="#kontak"
+            class="mobile-nav-link rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+            >Kontak</a
+          >
+          <a
+            href="https://kaswarga-eight.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mt-1 inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-white hover:bg-amber-800"
+          >
+            <span>Demo Aplikasi</span>
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+              />
+              <polyline points="15 3 21 3 21 9" />
+              <line x1="10" y1="14" x2="21" y2="3" />
+            </svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- Hero Section -->
+      <section class="relative overflow-hidden border-b border-border bg-white">
+        <div
+          class="mx-auto grid max-w-6xl items-start gap-8 px-4 pt-4 pb-10 sm:px-6 sm:pt-5 md:pt-5 md:pb-12 lg:grid-cols-12 lg:gap-10 lg:px-8"
+        >
+          <div class="lg:col-span-6 lg:pt-6">
+            <h1
+              class="hero-stagger mt-5 text-3xl font-bold tracking-tight text-primary sm:text-4xl lg:text-5xl lg:leading-[1.15]"
+            >
+              Jimpitan Warga Lebih Aman, Transparan, dan Bebas Risiko
+              Kehilangan.
+            </h1>
+
+            <p
+              class="hero-stagger mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg"
+            >
+              KasWarga menggantikan wadah uang tunai di teras rumah dengan
+              stiker QR statis per rumah. Warga mengisi saldo secara fleksibel
+              melalui QRIS atau tunai ke Bendahara, dan saldo hanya terpotong
+              saat petugas ronda memindai QR di malam hari.
+            </p>
+
+            <div
+              class="hero-stagger mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center"
+            >
+              <a
+                href="https://kaswarga-eight.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-800"
+              >
+                <span>Buka Demo Aplikasi</span>
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </a>
+              <a
+                href="#cara-kerja"
+                class="inline-flex min-h-[44px] items-center justify-center rounded-lg border-2 border-primary bg-transparent px-6 py-3 text-sm font-semibold text-primary transition-colors duration-200 hover:bg-muted"
+              >
+                Pelajari Alur Transaksi
+              </a>
+            </div>
+          </div>
+
+          <!-- Phone Mockup Preview -->
+          <div class="lg:col-span-6 lg:-mt-12">
+            <div
+              class="relative mx-auto flex w-full max-w-[340px] flex-col items-center sm:max-w-[390px] lg:max-w-[420px]"
+            >
+              <img
+                id="hero-mockup-img"
+                src="hero-img.webp"
+                alt="Tampilan aplikasi mobile KasWarga pada perangkat ponsel"
+                class="hero-float relative z-10 h-auto w-full select-none object-contain opacity-0 drop-shadow-[0_24px_32px_rgba(15,23,42,0.2)] transition-opacity duration-700 ease-out"
+                decoding="async"
+                fetchpriority="high"
+              />
+              <div
+                aria-hidden="true"
+                class="hero-float-shadow -mt-2 h-5 w-52 rounded-full bg-primary/20 blur-md sm:w-60"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Trust & Proof Strip -->
+      <section class="border-b border-border bg-background py-10">
+        <div
+          class="reveal-grid mx-auto grid max-w-6xl gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8"
+        >
+          <div
+            class="reveal-item rounded-xl border border-border bg-white p-5 shadow-sm"
+          >
+            <div
+              class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-secondary"
+            >
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            </div>
+            <h2 class="mt-3.5 text-sm font-bold text-primary">
+              0% Risiko Uang Hilang
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Tidak ada lagi uang fisik di teras rumah yang rawan hilang sebelum
+              diambil petugas ronda.
+            </p>
+          </div>
+
+          <div
+            class="reveal-item rounded-xl border border-border bg-white p-5 shadow-sm"
+          >
+            <div
+              class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-secondary"
+            >
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+            </div>
+            <h2 class="mt-3.5 text-sm font-bold text-primary">
+              Mekanisme Pay-per-Scan
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Saldo rumah hanya berkurang saat QR rumah dipindai petugas ronda.
+              Tidak hangus jika ronda libur.
+            </p>
+          </div>
+
+          <div
+            class="reveal-item rounded-xl border border-border bg-white p-5 shadow-sm"
+          >
+            <div
+              class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-secondary"
+            >
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </div>
+            <h2 class="mt-3.5 text-sm font-bold text-primary">
+              Pembukuan Ledger Terpisah
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Memisahkan secara ketat antara Uang Titipan Warga dan Kas RT Sah
+              yang siap digunakan.
+            </p>
+          </div>
+
+          <div
+            class="reveal-item rounded-xl border border-border bg-white p-5 shadow-sm"
+          >
+            <div
+              class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-secondary"
+            >
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <line x1="2" y1="10" x2="22" y2="10" />
+              </svg>
+            </div>
+            <h2 class="mt-3.5 text-sm font-bold text-primary">
+              Pembayaran QRIS &amp; Tunai
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Inklusif untuk semua warga: top-up otomatis via QRIS maupun
+              setoran tunai melalui Bendahara.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Solution & Features Section (3 Roles) -->
+      <section id="fitur" class="bg-white py-16 md:py-24">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div class="max-w-2xl">
+            <p
+              class="text-xs font-bold uppercase tracking-wider text-secondary"
+            >
+              Dirancang untuk Ekosistem Lingkungan
+            </p>
+            <h2
+              class="mt-2 text-2xl font-bold tracking-tight text-primary sm:text-3xl"
+            >
+              Satu Platform Terpadu untuk Warga, Petugas Ronda, dan Bendahara RT
+            </h2>
+            <p class="mt-3 text-base text-muted-foreground">
+              Setiap peran mendapatkan antarmuka khusus yang sederhana, cepat
+              diakses dari ponsel, dan terhubung dalam satu buku kas yang dapat
+              diaudit bersama.
+            </p>
+          </div>
+
+          <div class="reveal-grid mt-12 grid gap-6 lg:grid-cols-3">
+            <!-- Warga -->
+            <article
+              class="reveal-item flex flex-col rounded-xl border border-border bg-background p-6 shadow-sm transition-all duration-200 hover:shadow-md"
+            >
+              <div class="flex items-center justify-between">
+                <span
+                  class="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-white"
+                  >Peran Warga</span
+                >
+                <svg
+                  class="h-6 w-6 text-secondary"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                  <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+              </div>
+              <h3 class="mt-5 text-lg font-bold text-primary">
+                Kontrol Saldo &amp; Transparansi
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Pantau sisa saldo jimpitan rumah, tentukan sendiri tarif per
+                malam, dan lihat setiap riwayat pemotongan oleh petugas ronda
+                secara real-time.
+              </p>
+              <ul class="mt-5 space-y-2.5 text-sm text-foreground">
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Top-up saldo instan via QRIS Dinamis</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Atur tarif harian (kelipatan Rp 500 / Rp 1.000)</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Akses laporan pemasukan &amp; pengeluaran Kas RT</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- Ronda -->
+            <article
+              class="reveal-item flex flex-col rounded-xl border border-border bg-background p-6 shadow-sm transition-all duration-200 hover:shadow-md"
+            >
+              <div class="flex items-center justify-between">
+                <span
+                  class="rounded-md bg-secondary px-3 py-1 text-xs font-semibold text-white"
+                  >Petugas Ronda</span
+                >
+                <svg
+                  class="h-6 w-6 text-secondary"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+                  />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </div>
+              <h3 class="mt-5 text-lg font-bold text-primary">
+                Validasi Patroli Anti-Fraud
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Mode Ronda terbuka otomatis sesuai jadwal piket. Petugas
+                memindai stiker QR pagar rumah langsung melalui kamera ponsel
+                saat berkeliling.
+              </p>
+              <ul class="mt-5 space-y-2.5 text-sm text-foreground">
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Kamera langsung (tanpa upload gambar galeri)</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span
+                    >Validasi jam operasional &amp; batas 1x scan/malam</span
+                  >
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Jeda aman antar-scan &amp; catatan keamanan rumah</span>
+                </li>
+              </ul>
+            </article>
+
+            <!-- Bendahara -->
+            <article
+              class="reveal-item flex flex-col rounded-xl border border-border bg-background p-6 shadow-sm transition-all duration-200 hover:shadow-md"
+            >
+              <div class="flex items-center justify-between">
+                <span
+                  class="rounded-md bg-accent px-3 py-1 text-xs font-semibold text-white"
+                  >Bendahara RT</span
+                >
+                <svg
+                  class="h-6 w-6 text-secondary"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="12" y1="1" x2="12" y2="23" />
+                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg>
+              </div>
+              <h3 class="mt-5 text-lg font-bold text-primary">
+                Tata Kelola &amp; Laporan Rapi
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Kelola data rumah, cetak stiker QR siap tempel, terima setoran
+                tunai warga non-digital, hingga pencatatan pengeluaran kas
+                lengkap dengan bukti nota.
+              </p>
+              <ul class="mt-5 space-y-2.5 text-sm text-foreground">
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Cetak stiker QR statis unik per rumah</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Catat setoran tunai &amp; penarikan Kas Sah</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg
+                    class="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>Unggah foto nota pengeluaran untuk audit warga</span>
+                </li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works / Transaction Flow (Alternating Scroll Timeline) -->
+      <section
+        id="cara-kerja"
+        class="border-y border-border bg-background py-10 lg:py-12"
+      >
+        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div class="max-w-2xl">
+              <p
+                class="text-xs font-bold uppercase tracking-wider text-secondary"
+              >
+                Alur Transaksi Digital
+              </p>
+              <h2
+                class="mt-1.5 text-2xl font-bold tracking-tight text-primary sm:text-3xl"
+              >
+                Bagaimana Pembayaran &amp; Pencatatan Berjalan?
+              </h2>
+              <p class="mt-2 text-sm text-muted-foreground sm:text-base">
+                Setiap transaksi pembayaran melalui QRIS diverifikasi secara
+                otomatis oleh sistem sebelum masuk ke saldo rumah warga.
+              </p>
+            </div>
+            <p class="hidden items-center gap-1.5 text-xs font-medium text-muted-foreground lg:inline-flex">
+              <span>Gulir untuk menelusuri tahapan</span>
+              <svg class="h-4 w-4 text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <polyline points="19 12 12 19 5 12" />
+              </svg>
+            </p>
+          </div>
+
+          <div
+            id="cara-kerja-timeline"
+            class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:mt-6 lg:grid-cols-4 lg:gap-0"
+          >
+            <!-- Step 1 (Above line on desktop) -->
+            <div
+              id="timeline-step-1"
+              class="lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:justify-end lg:px-2"
+            >
+              <div
+                class="rounded-xl border border-border bg-white p-5 shadow-sm lg:p-4"
+              >
+                <span
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+                  >1</span
+                >
+                <h3 class="mt-3 text-base font-bold text-primary">
+                  Warga Input Nominal
+                </h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground lg:text-xs">
+                  Warga memilih nominal deposit (misal Rp 10.000) dan mengatur
+                  tarif per malam, lalu bayar via QRIS atau tunai ke Bendahara.
+                </p>
+              </div>
+              <div
+                aria-hidden="true"
+                class="mx-auto hidden h-5 w-0.5 bg-primary lg:block"
+              ></div>
+            </div>
+
+            <!-- Step 2 (Below line on desktop) -->
+            <div
+              id="timeline-step-2"
+              class="lg:col-start-2 lg:row-start-3 lg:flex lg:flex-col lg:justify-start lg:px-2"
+            >
+              <div
+                aria-hidden="true"
+                class="mx-auto hidden h-5 w-0.5 bg-primary lg:block"
+              ></div>
+              <div
+                class="rounded-xl border border-border bg-white p-5 shadow-sm lg:p-4"
+              >
+                <span
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+                  >2</span
+                >
+                <h3 class="mt-3 text-base font-bold text-primary">
+                  Verifikasi QRIS Otomatis
+                </h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground lg:text-xs">
+                  Sistem membuat kode QRIS dinamis dengan nominal terkunci.
+                  Setelah dibayar via e-wallet/m-banking, saldo bertambah
+                  real-time.
+                </p>
+              </div>
+            </div>
+
+            <!-- Step 3 (Above line on desktop) -->
+            <div
+              id="timeline-step-3"
+              class="lg:col-start-3 lg:row-start-1 lg:flex lg:flex-col lg:justify-end lg:px-2"
+            >
+              <div
+                class="rounded-xl border border-border bg-white p-5 shadow-sm lg:p-4"
+              >
+                <span
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+                  >3</span
+                >
+                <h3 class="mt-3 text-base font-bold text-primary">
+                  Scan QR Saat Ronda
+                </h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground lg:text-xs">
+                  Pada malam hari (22:00 – 04:00 WIB), petugas ronda berkeliling
+                  dan memindai stiker QR pagar rumah lewat kamera aplikasi.
+                </p>
+              </div>
+              <div
+                aria-hidden="true"
+                class="mx-auto hidden h-5 w-0.5 bg-primary lg:block"
+              ></div>
+            </div>
+
+            <!-- Step 4 (Below line on desktop) -->
+            <div
+              id="timeline-step-4"
+              class="lg:col-start-4 lg:row-start-3 lg:flex lg:flex-col lg:justify-start lg:px-2"
+            >
+              <div
+                aria-hidden="true"
+                class="mx-auto hidden h-5 w-0.5 bg-accent lg:block"
+              ></div>
+              <div
+                class="rounded-xl border border-border bg-white p-5 shadow-sm lg:p-4"
+              >
+                <span
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-bold text-white"
+                  >4</span
+                >
+                <h3 class="mt-3 text-base font-bold text-primary">
+                  Masuk ke Kas RT Sah
+                </h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground lg:text-xs">
+                  Saldo rumah terpotong sesuai tarif per malam dan otomatis
+                  berpindah menjadi Kas RT Sah yang dapat dipantau seluruh warga.
+                </p>
+              </div>
+            </div>
+
+            <!-- Horizontal Timeline Track & Dots (Desktop) -->
+            <div
+              aria-hidden="true"
+              class="relative hidden h-10 lg:col-span-4 lg:row-start-2 lg:block"
+            >
+              <!-- Base track (subtle white/neutral) -->
+              <div
+                class="absolute top-1/2 left-[12.5%] right-[12.5%] h-1 -translate-y-1/2 rounded-full border border-slate-200/70 bg-white"
+              ></div>
+
+              <!-- Animated active progress line -->
+              <div
+                class="absolute top-1/2 left-[12.5%] right-[12.5%] h-1 -translate-y-1/2 overflow-hidden rounded-full"
+              >
+                <div
+                  id="timeline-progress-line"
+                  class="h-full w-full origin-left rounded-full bg-gradient-to-r from-primary via-secondary to-accent"
+                ></div>
+              </div>
+
+              <!-- Dots aligned to exact centers of columns 1-4 -->
+              <div
+                id="timeline-dot-1"
+                class="absolute top-1/2 left-[12.5%] h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white bg-primary shadow-md ring-2 ring-primary/25"
+              ></div>
+              <div
+                id="timeline-dot-2"
+                class="absolute top-1/2 left-[37.5%] h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white bg-white shadow-sm ring-1 ring-slate-200"
+              ></div>
+              <div
+                id="timeline-dot-3"
+                class="absolute top-1/2 left-[62.5%] h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white bg-white shadow-sm ring-1 ring-slate-200"
+              ></div>
+              <div
+                id="timeline-dot-4"
+                class="absolute top-1/2 left-[87.5%] h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white bg-white shadow-sm ring-1 ring-slate-200"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pricing & Nominal Transparency -->
+      <section id="skema-biaya" class="bg-white py-16 md:py-24">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div class="grid gap-10 lg:grid-cols-12 lg:items-start">
+            <div class="lg:col-span-5">
+              <p
+                class="text-xs font-bold uppercase tracking-wider text-secondary"
+              >
+                Transparansi Nominal &amp; Biaya
+              </p>
+              <h2
+                class="mt-2 text-2xl font-bold tracking-tight text-primary sm:text-3xl"
+              >
+                Nominal Fleksibel, Tanpa Potongan Tersembunyi
+              </h2>
+              <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+                Tidak ada iuran paksa berangka desimal. Warga bebas menyetor
+                saldo sesuai kemampuan untuk beberapa malam ke depan.
+              </p>
+              <div
+                class="mt-6 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-primary"
+              >
+                <p class="font-semibold text-secondary">
+                  Catatan Biaya Payment Gateway
+                </p>
+                <p class="mt-1 text-muted-foreground">
+                  Transaksi digital menggunakan kanal pembayaran QRIS resmi.
+                  Biaya layanan transaksi (MDR) mengikuti ketentuan standar
+                  payment gateway dan ditampilkan secara jelas sebelum
+                  konfirmasi pembayaran.
+                </p>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <div
+                class="overflow-hidden rounded-xl border border-border bg-background shadow-sm"
+              >
+                <table class="w-full text-left text-sm">
+                  <thead
+                    class="border-b border-border bg-muted/60 text-xs font-bold uppercase tracking-wider text-primary"
+                  >
+                    <tr>
+                      <th class="px-5 py-3.5">Contoh Paket Deposit</th>
+                      <th class="px-5 py-3.5">Tarif / Malam</th>
+                      <th class="px-5 py-3.5">Estimasi Aktif</th>
+                      <th class="px-5 py-3.5">Kanal Bayar</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-border bg-white">
+                    <tr>
+                      <td class="px-5 py-4 font-semibold text-primary">
+                        Rp 5.000
+                      </td>
+                      <td class="px-5 py-4 text-muted-foreground">Rp 500</td>
+                      <td class="px-5 py-4 text-foreground">10 malam scan</td>
+                      <td class="px-5 py-4 text-muted-foreground">
+                        QRIS / Tunai
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-5 py-4 font-semibold text-primary">
+                        Rp 10.000
+                      </td>
+                      <td class="px-5 py-4 text-muted-foreground">Rp 1.000</td>
+                      <td class="px-5 py-4 text-foreground">10 malam scan</td>
+                      <td class="px-5 py-4 text-muted-foreground">
+                        QRIS / Tunai
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-5 py-4 font-semibold text-primary">
+                        Rp 25.000
+                      </td>
+                      <td class="px-5 py-4 text-muted-foreground">Rp 1.000</td>
+                      <td class="px-5 py-4 text-foreground">25 malam scan</td>
+                      <td class="px-5 py-4 text-muted-foreground">
+                        QRIS / Tunai
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-5 py-4 font-semibold text-primary">
+                        Rp 50.000
+                      </td>
+                      <td class="px-5 py-4 text-muted-foreground">Rp 2.000</td>
+                      <td class="px-5 py-4 text-foreground">25 malam scan</td>
+                      <td class="px-5 py-4 text-muted-foreground">
+                        QRIS / Tunai
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Legal, Policies & FAQ (Midtrans Compliance) -->
+      <section
+        id="kebijakan"
+        class="border-t border-border bg-background py-16 md:py-24"
+      >
+        <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div class="max-w-2xl">
+            <p
+              class="text-xs font-bold uppercase tracking-wider text-secondary"
+            >
+              Kepatuhan &amp; Kebijakan Layanan
+            </p>
+            <h2
+              class="mt-2 text-2xl font-bold tracking-tight text-primary sm:text-3xl"
+            >
+              Syarat, Privasi, dan Kebijakan Pengembalian Dana
+            </h2>
+            <p class="mt-3 text-base text-muted-foreground">
+              Informasi resmi tata kelola layanan KasWarga bagi warga, pengurus
+              lingkungan, dan mitra pembayaran.
+            </p>
+          </div>
+
+          <!-- Accessible Tabs -->
+          <div class="mt-8">
+            <div
+              role="tablist"
+              aria-label="Dokumen Kebijakan KasWarga"
+              class="flex flex-wrap gap-2 border-b border-border pb-3"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="tab-syarat"
+                aria-selected="true"
+                aria-controls="panel-syarat"
+                class="policy-tab rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-200"
+              >
+                Syarat &amp; Ketentuan
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-privasi"
+                aria-selected="false"
+                aria-controls="panel-privasi"
+                class="policy-tab rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-primary border border-border transition-colors duration-200 hover:bg-muted"
+              >
+                Kebijakan Privasi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-refund"
+                aria-selected="false"
+                aria-controls="panel-refund"
+                class="policy-tab rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-primary border border-border transition-colors duration-200 hover:bg-muted"
+              >
+                Kebijakan Pembatalan &amp; Refund
+              </button>
+            </div>
+
+            <div
+              class="mt-6 rounded-xl border border-border bg-white p-6 shadow-sm sm:p-8"
+            >
+              <!-- Panel 1: Terms -->
+              <div
+                id="panel-syarat"
+                role="tabpanel"
+                aria-labelledby="tab-syarat"
+                class="policy-panel space-y-3 text-sm leading-relaxed text-muted-foreground"
+              >
+                <h3 class="text-lg font-bold text-primary">
+                  Syarat &amp; Ketentuan Layanan KasWarga
+                </h3>
+                <p>
+                  1. <strong>Ruang Lingkup Layanan:</strong> KasWarga adalah
+                  sistem pencatatan dan pengelolaan dana jimpitan warga secara
+                  digital untuk lingkungan RT/RW atau paguyuban warga.
+                </p>
+                <p>
+                  2. <strong>Akun &amp; Peran:</strong> Setiap warga terdaftar
+                  melalui nomor rumah yang dikelola oleh Bendahara/Admin RT.
+                  Pengguna wajib menjaga kerahasiaan PIN akses akun
+                  masing-masing.
+                </p>
+                <p>
+                  3. <strong>Transaksi Saldo:</strong> Dana yang disetorkan
+                  melalui QRIS atau tunai tercatat sebagai
+                  <em>Saldo Titipan Warga</em> hingga dipindai oleh petugas
+                  ronda resmi sesuai tarif harian yang ditetapkan warga.
+                </p>
+                <p>
+                  4. <strong>Penggunaan Dana Kas:</strong> Dana yang telah
+                  berpindah ke <em>Kas RT Sah</em> dikelola oleh pengurus RT
+                  untuk kepentingan keamanan, kebersihan, dan operasional
+                  lingkungan sesuai musyawarah warga.
+                </p>
+              </div>
+
+              <!-- Panel 2: Privacy -->
+              <div
+                id="panel-privasi"
+                role="tabpanel"
+                aria-labelledby="tab-privasi"
+                class="policy-panel hidden space-y-3 text-sm leading-relaxed text-muted-foreground"
+              >
+                <h3 class="text-lg font-bold text-primary">
+                  Kebijakan Privasi Data Warga
+                </h3>
+                <p>
+                  1. <strong>Data yang Dikumpulkan:</strong> Sistem hanya
+                  menyimpan informasi yang diperlukan untuk operasional kas
+                  lingkungan, yaitu nama warga, identifikasi rumah/blok, riwayat
+                  top-up, dan log pemindaian ronda.
+                </p>
+                <p>
+                  2. <strong>Keamanan Pembayaran:</strong> Seluruh proses
+                  pembayaran QRIS ditangani oleh penyedia payment gateway resmi
+                  (Midtrans) yang terenkripsi. KasWarga tidak menyimpan
+                  kredensial kartu, saldo e-wallet, atau kata sandi perbankan
+                  pengguna.
+                </p>
+                <p>
+                  3. <strong>Transparansi Internal:</strong> Laporan buku kas
+                  hanya menampilkan ringkasan transaksi kas lingkungan secara
+                  transparan kepada warga terdaftar di lingkungan yang sama dan
+                  tidak dijual atau dibagikan ke pihak ketiga komersial.
+                </p>
+              </div>
+
+              <!-- Panel 3: Refund -->
+              <div
+                id="panel-refund"
+                role="tabpanel"
+                aria-labelledby="tab-refund"
+                class="policy-panel hidden space-y-3 text-sm leading-relaxed text-muted-foreground"
+              >
+                <h3 class="text-lg font-bold text-primary">
+                  Kebijakan Pembatalan &amp; Pengembalian Dana (Refund)
+                </h3>
+                <p>
+                  1. <strong>Pembatalan Sebelum Bayar:</strong> Permintaan
+                  top-up QRIS yang belum dibayar akan kedaluwarsa secara
+                  otomatis tanpa memotong dana pengguna.
+                </p>
+                <p>
+                  2.
+                  <strong>Transaksi Gagal atau Terdebet Ganda:</strong> Apabila
+                  saldo e-wallet/rekening warga terpotong namun status di
+                  KasWarga belum bertambah, atau terjadi pembayaran ganda karena
+                  kendala teknis, warga dapat melapor kepada Bendahara atau
+                  kontak dukungan dengan melampirkan bukti transaksi.
+                </p>
+                <p>
+                  3. <strong>Mekanisme Pengembalian Dana:</strong> Dana
+                  <em>Saldo Titipan Warga</em> yang belum terpotong ronda dapat
+                  dikembalikan secara penuh apabila warga pindah domisili atau
+                  terdapat kesalahan nominal setoran, dengan proses verifikasi
+                  oleh Bendahara RT maksimal 3–7 hari kerja ke rekening/tunai
+                  yang disepakati.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final CTA Banner -->
+      <section class="border-t border-border bg-primary py-14 text-white">
+        <div
+          class="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center lg:px-8"
+        >
+          <div class="max-w-2xl">
+            <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">
+              Siap Melihat Langsung Cara Kerja KasWarga?
+            </h2>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">
+              Akses aplikasi web KasWarga sekarang untuk mencoba tampilan Warga,
+              Petugas Ronda, dan Bendahara RT.
+            </p>
+          </div>
+          <div class="flex shrink-0 flex-wrap gap-3">
+            <a
+              href="https://kaswarga-eight.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-700"
+            >
+              <span>Demo Aplikasi</span>
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+                />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer with Official Contact & Identity Placeholders -->
+    <footer id="kontak" class="border-t border-border bg-white py-12">
+      <div
+        class="mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 md:grid-cols-12 lg:px-8"
+      >
+        <div class="md:col-span-5">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-white shadow-sm"
+            >
+              <img
+                src="logo-mark.svg"
+                alt="Logo KasWarga"
+                class="h-full w-full translate-x-[2px] object-contain"
+              />
+            </div>
+            <span class="text-base font-bold text-primary"
+              >KasWarga — Jimpitan Digital</span
+            >
+          </div>
+          <p
+            class="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground"
+          >
+            Sistem pengelolaan kas dan iuran jimpitan warga berbasis stiker QR
+            rumah, pembayaran QRIS otomatis, dan pembukuan kas RT yang
+            transparan.
+          </p>
+        </div>
+
+        <div class="md:col-span-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-primary">
+            Identitas &amp; Kontak Pengelola
+          </h3>
+          <ul class="mt-3 space-y-2 text-sm text-muted-foreground">
+            <li>
+              <strong class="text-foreground">Pengelola:</strong> Ma'had Darul
+              Muwahhidin
+            </li>
+            <li>
+              <strong class="text-foreground">Email:</strong>
+              virzhaazura@gmail.com
+            </li>
+            <li>
+              <strong class="text-foreground">Telepon / WA:</strong> +62
+              822-5465-5476
+            </li>
+            <li>
+              <strong class="text-foreground">Alamat:</strong> Jl. YC Oevang
+              Oeray, Komp. Griya Wisata Permai Blok C 12 78617
+            </li>
+          </ul>
+        </div>
+
+        <div class="md:col-span-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-primary">
+            Tautan Cepat
+          </h3>
+          <ul class="mt-3 space-y-2 text-sm">
+            <li>
+              <a
+                href="https://kaswarga-eight.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-muted-foreground hover:text-primary"
+              >
+                Demo Aplikasi
+              </a>
+            </li>
+            <li>
+              <a
+                href="#cara-kerja"
+                class="text-muted-foreground hover:text-primary"
+                >Alur Transaksi QRIS</a
+              >
+            </li>
+            <li>
+              <a
+                href="#skema-biaya"
+                class="text-muted-foreground hover:text-primary"
+                >Skema Biaya &amp; Nominal</a
+              >
+            </li>
+            <li>
+              <a
+                href="#kebijakan"
+                class="text-muted-foreground hover:text-primary"
+                >Syarat, Privasi &amp; Refund</a
+              >
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div
+        class="mx-auto mt-10 max-w-6xl border-t border-border px-4 pt-6 text-xs text-muted-foreground sm:flex sm:items-center sm:justify-between sm:px-6 lg:px-8"
+      >
+        <p>
+          &copy; 2026 KasWarga — Jimpitan Digital. Seluruh hak cipta dilindungi.
+        </p>
+        <p class="mt-2 sm:mt-0">Dikelola oleh Ma'had Darul Muwahhidin</p>
+      </div>
+    </footer>
+
+    <!-- GSAP & ScrollTrigger CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        // 1. Mobile navigation toggle
+        const menuBtn = document.getElementById("mobile-menu-btn");
+        const mobileMenu = document.getElementById("mobile-menu");
+        const iconOpen = document.getElementById("menu-icon-open");
+        const iconClose = document.getElementById("menu-icon-close");
+
+        if (menuBtn && mobileMenu) {
+          menuBtn.addEventListener("click", () => {
+            const isOpen = menuBtn.getAttribute("aria-expanded") === "true";
+            menuBtn.setAttribute("aria-expanded", String(!isOpen));
+            mobileMenu.classList.toggle("hidden");
+            iconOpen.classList.toggle("hidden");
+            iconClose.classList.toggle("hidden");
+          });
+
+          document.querySelectorAll(".mobile-nav-link").forEach((link) => {
+            link.addEventListener("click", () => {
+              menuBtn.setAttribute("aria-expanded", "false");
+              mobileMenu.classList.add("hidden");
+              iconOpen.classList.remove("hidden");
+              iconClose.classList.add("hidden");
+            });
+          });
+        }
+
+        // 2. Policy tabs (accessible switch)
+        const tabs = document.querySelectorAll(".policy-tab");
+        const panels = document.querySelectorAll(".policy-panel");
+
+        tabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            const targetId = tab.getAttribute("aria-controls");
+
+            tabs.forEach((t) => {
+              t.setAttribute("aria-selected", "false");
+              t.classList.remove("bg-primary", "text-white");
+              t.classList.add(
+                "bg-white",
+                "text-primary",
+                "border",
+                "border-border",
+              );
+            });
+
+            tab.setAttribute("aria-selected", "true");
+            tab.classList.remove(
+              "bg-white",
+              "text-primary",
+              "border",
+              "border-border",
+            );
+            tab.classList.add("bg-primary", "text-white");
+
+            panels.forEach((panel) => {
+              if (panel.id === targetId) {
+                panel.classList.remove("hidden");
+              } else {
+                panel.classList.add("hidden");
+              }
+            });
+          });
+        });
+
+        // 3. Hero image fade-in on first load
+        const heroImg = document.getElementById("hero-mockup-img");
+        if (heroImg) {
+          const revealHeroImg = () => {
+            heroImg.classList.remove("opacity-0");
+            heroImg.classList.add("opacity-100");
+          };
+
+          if (heroImg.complete && heroImg.naturalWidth > 0) {
+            requestAnimationFrame(revealHeroImg);
+          } else {
+            heroImg.addEventListener("load", revealHeroImg, { once: true });
+            heroImg.addEventListener("error", revealHeroImg, { once: true });
+          }
+        }
+
+        // 4. GSAP Animations (respecting prefers-reduced-motion)
+        if (window.gsap && window.ScrollTrigger) {
+          gsap.registerPlugin(ScrollTrigger);
+          const mm = gsap.matchMedia();
+
+          mm.add("(prefers-reduced-motion: no-preference)", () => {
+            gsap.from(".hero-stagger", {
+              opacity: 0,
+              y: 16,
+              duration: 0.5,
+              stagger: 0.08,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            });
+
+            gsap.to(".hero-float", {
+              y: -12,
+              duration: 2.6,
+              repeat: -1,
+              yoyo: true,
+              ease: "sine.inOut",
+            });
+
+            gsap.to(".hero-float-shadow", {
+              scaleX: 0.86,
+              opacity: 0.55,
+              duration: 2.6,
+              repeat: -1,
+              yoyo: true,
+              ease: "sine.inOut",
+            });
+
+            document.querySelectorAll(".reveal-grid").forEach((grid) => {
+              const items = grid.querySelectorAll(".reveal-item");
+              if (!items.length) return;
+
+              gsap.from(items, {
+                opacity: 0,
+                y: 24,
+                duration: 0.5,
+                stagger: 0.08,
+                ease: "power2.out",
+                clearProps: "transform,opacity",
+                scrollTrigger: {
+                  trigger: grid,
+                  start: "top 85%",
+                  once: true,
+                },
+              });
+            });
+          });
+
+          // 5. Pinned Alternating Timeline (#cara-kerja) on desktop
+          mm.add(
+            "(min-width: 1024px) and (prefers-reduced-motion: no-preference)",
+            () => {
+              const progressLine = document.getElementById(
+                "timeline-progress-line",
+              );
+              const step2 = document.getElementById("timeline-step-2");
+              const step3 = document.getElementById("timeline-step-3");
+              const step4 = document.getElementById("timeline-step-4");
+              const dot2 = document.getElementById("timeline-dot-2");
+              const dot3 = document.getElementById("timeline-dot-3");
+              const dot4 = document.getElementById("timeline-dot-4");
+
+              if (
+                !progressLine ||
+                !step2 ||
+                !step3 ||
+                !step4 ||
+                !dot2 ||
+                !dot3 ||
+                !dot4
+              ) {
+                return;
+              }
+
+              // Initial state: only step 1 + dot 1 are visible; line & steps 2-4 hidden
+              gsap.set(progressLine, { scaleX: 0 });
+              gsap.set([step2, step4], { opacity: 0, y: 20 });
+              gsap.set(step3, { opacity: 0, y: -20 });
+              gsap.set([dot2, dot3, dot4], { scale: 0.7, opacity: 0.4 });
+
+              const tl = gsap.timeline({
+                scrollTrigger: {
+                  trigger: "#cara-kerja",
+                  start: "top 68px",
+                  end: "+=1500",
+                  pin: true,
+                  scrub: 0.5,
+                  anticipatePin: 1,
+                },
+              });
+
+              tl.to(progressLine, {
+                scaleX: 1 / 3,
+                duration: 1,
+                ease: "none",
+              })
+                .to(
+                  dot2,
+                  {
+                    scale: 1,
+                    opacity: 1,
+                    backgroundColor: "#0f172a",
+                    boxShadow: "0 0 0 3px rgba(15, 23, 42, 0.2)",
+                    duration: 0.25,
+                  },
+                  "-=0.2",
+                )
+                .to(
+                  step2,
+                  {
+                    opacity: 1,
+                    y: 0,
+                    duration: 0.45,
+                    ease: "power2.out",
+                  },
+                  "-=0.15",
+                )
+                .to(progressLine, {
+                  scaleX: 2 / 3,
+                  duration: 1,
+                  ease: "none",
+                })
+                .to(
+                  dot3,
+                  {
+                    scale: 1,
+                    opacity: 1,
+                    backgroundColor: "#1e3a8a",
+                    boxShadow: "0 0 0 3px rgba(30, 58, 138, 0.2)",
+                    duration: 0.25,
+                  },
+                  "-=0.2",
+                )
+                .to(
+                  step3,
+                  {
+                    opacity: 1,
+                    y: 0,
+                    duration: 0.45,
+                    ease: "power2.out",
+                  },
+                  "-=0.15",
+                )
+                .to(progressLine, {
+                  scaleX: 1,
+                  duration: 1,
+                  ease: "none",
+                })
+                .to(
+                  dot4,
+                  {
+                    scale: 1,
+                    opacity: 1,
+                    backgroundColor: "#a16207",
+                    boxShadow: "0 0 0 3px rgba(161, 98, 7, 0.25)",
+                    duration: 0.25,
+                  },
+                  "-=0.2",
+                )
+                .to(
+                  step4,
+                  {
+                    opacity: 1,
+                    y: 0,
+                    duration: 0.45,
+                    ease: "power2.out",
+                  },
+                  "-=0.15",
+                );
+            },
+          );
+
+          // Mobile / tablet fallback reveal for #cara-kerja
+          mm.add(
+            "(max-width: 1023px) and (prefers-reduced-motion: no-preference)",
+            () => {
+              gsap.from("#cara-kerja-timeline > div[id^='timeline-step-']", {
+                opacity: 0,
+                y: 20,
+                duration: 0.45,
+                stagger: 0.1,
+                ease: "power2.out",
+                clearProps: "transform,opacity",
+                scrollTrigger: {
+                  trigger: "#cara-kerja-timeline",
+                  start: "top 85%",
+                  once: true,
+                },
+              });
+            },
+          );
+        }
+      });
+    </script>
+  </body>
+</html>
