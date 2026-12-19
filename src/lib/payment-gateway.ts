@@ -17,19 +17,32 @@ export interface CreateQrisChargeResult {
   mode: PaymentGatewayMode;
 }
 
+export function isVercelProduction(): boolean {
+  return process.env.VERCEL_ENV === 'production';
+}
+
 export function getPaymentGatewayMode(): PaymentGatewayMode {
-  const mode = (
+  const rawMode = (
     process.env.MIDTRANS_MODE ||
     process.env.TRIPAY_MODE ||
-    'MOCK'
-  ).toUpperCase();
+    ''
+  )
+    .trim()
+    .toUpperCase();
 
-  if (mode === 'PRODUCTION' || mode === 'MIDTRANS_PRODUCTION') {
+  if (rawMode === 'PRODUCTION' || rawMode === 'MIDTRANS_PRODUCTION') {
     return 'MIDTRANS_PRODUCTION';
   }
-  if (mode === 'SANDBOX' || mode === 'MIDTRANS_SANDBOX') {
+  if (rawMode === 'SANDBOX' || rawMode === 'MIDTRANS_SANDBOX') {
     return 'MIDTRANS_SANDBOX';
   }
+
+  if (isVercelProduction()) {
+    throw new Error(
+      'MIDTRANS_MODE wajib diset ke PRODUCTION atau SANDBOX di Vercel Production (mode MOCK dilarang).'
+    );
+  }
+
   return 'MOCK';
 }
 
@@ -46,11 +59,20 @@ export function getMidtransSignatureKey(): string {
 }
 
 export function getMockWebhookSecret(): string {
-  return (
+  const secret = (
     process.env.PAYMENT_WEBHOOK_SECRET ||
     process.env.MIDTRANS_SERVER_KEY ||
-    'kaswarga-mock-webhook-secret'
-  );
+    ''
+  ).trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'PAYMENT_WEBHOOK_SECRET wajib diisi jika menggunakan mode MOCK di environment production.'
+      );
+    }
+    return 'kaswarga-mock-webhook-secret';
+  }
+  return secret;
 }
 
 export function signMockWebhookPayload(rawBody: string): string {
@@ -124,6 +146,7 @@ export async function createDynamicQrisCharge(
 
   const response = await fetch(`${baseUrl}/v2/charge`, {
     method: 'POST',
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',

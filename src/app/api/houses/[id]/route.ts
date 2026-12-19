@@ -62,7 +62,52 @@ export async function DELETE(
 
   try {
     const { id } = await params;
-    await prisma.house.delete({ where: { id } });
+    const result = await prisma.$transaction(async (tx) => {
+      const house = await tx.house.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          houseNumber: true,
+          activeBalance: true,
+          _count: {
+            select: {
+              topupTransactions: true,
+              patrolLogs: true,
+            },
+          },
+        },
+      });
+
+      if (!house) {
+        return {
+          status: 404 as const,
+          error: 'Rumah tidak ditemukan.',
+        };
+      }
+
+      if (
+        house.activeBalance > 0 ||
+        house._count.topupTransactions > 0 ||
+        house._count.patrolLogs > 0
+      ) {
+        return {
+          status: 409 as const,
+          error:
+            'Rumah tidak dapat dihapus karena masih memiliki saldo atau riwayat transaksi/ronda. Menghapusnya akan merusak akurasi buku kas.',
+        };
+      }
+
+      await tx.house.delete({ where: { id } });
+      return { status: 200 as const };
+    });
+
+    if ('error' in result) {
+      return NextResponse.json(
+        { error: result.error },
+        { status: result.status }
+      );
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Delete house error:', error);

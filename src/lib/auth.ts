@@ -15,8 +15,17 @@ export interface SessionPayload {
 }
 
 function getJwtSecretKey(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET || 'kaswarga-dev-secret-change-in-production-32chars';
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'JWT_SECRET wajib diset minimal 32 karakter di environment production.'
+      );
+    }
+    return new TextEncoder().encode(
+      secret || 'kaswarga-dev-secret-change-in-production-32chars'
+    );
+  }
   return new TextEncoder().encode(secret);
 }
 

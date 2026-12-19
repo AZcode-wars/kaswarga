@@ -30,6 +30,9 @@ export async function POST(req: Request) {
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      // Advisory lock agar dua request payout/pengeluaran/scan paralel tidak menembus saldo PG
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(742001)`;
+
       const summary = await getKasSummary(tx);
 
       // Payout Guardrail: tidak boleh melebihi Kas RT Sah yang berada di PG

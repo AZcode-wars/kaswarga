@@ -55,6 +55,9 @@ export async function POST(req: Request) {
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      // Advisory lock agar dua request pengeluaran/payout/scan paralel tidak menembus saldo tersedia
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(742001)`;
+
       const summary = await getKasSummary(tx);
       const availableForBucket =
         sourceBucket === SourceBucket.DIGITAL_PG

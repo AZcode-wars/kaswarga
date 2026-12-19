@@ -52,6 +52,7 @@ export async function processPaymentWebhook(
 
   let lookupById: string | null = null;
   let lookupByPgRef: string | null = null;
+  let expectedGrossAmount: number | null = null;
   let targetStatus: 'PAID' | 'EXPIRED' | 'PENDING' = 'PENDING';
 
   if (isMidtransPayload) {
@@ -77,6 +78,14 @@ export async function processPaymentWebhook(
     }
 
     lookupById = String(parsed.order_id);
+    const parsedGross = Number(parsed.gross_amount);
+    if (!Number.isFinite(parsedGross) || parsedGross <= 0) {
+      return {
+        httpStatus: 400,
+        body: { error: 'Invalid gross_amount' },
+      };
+    }
+    expectedGrossAmount = Math.round(parsedGross);
     const txStatus = String(parsed.transaction_status ?? '').toLowerCase();
     const fraudStatus = String(parsed.fraud_status ?? '').toLowerCase();
 
@@ -137,6 +146,14 @@ export async function processPaymentWebhook(
       };
     }
 
+    // Tolak jika nominal webhook Midtrans tidak cocok dengan nominal transaksi di DB
+    if (expectedGrossAmount !== null && expectedGrossAmount !== trx.amount) {
+      return {
+        httpStatus: 400,
+        body: { error: 'gross_amount mismatch' },
+      };
+    }
+
     // Idempotency guardrail: jangan tambah saldo 2x jika sudah PAID
     if (trx.status === TopupStatus.PAID) {
       return {
@@ -147,13 +164,24 @@ export async function processPaymentWebhook(
 
     if (targetStatus === 'PAID') {
       const paidAt = new Date();
-      await tx.topupTransaction.update({
-        where: { id: trx.id },
+      // Atomic conditional update: hanya 1 worker konkuren yang boleh klaim PAID
+      const claimed = await tx.topupTransaction.updateMany({
+        where: {
+          id: trx.id,
+          status: { not: TopupStatus.PAID },
+        },
         data: {
           status: TopupStatus.PAID,
           paidAt,
         },
       });
+
+      if (claimed.count === 0) {
+        return {
+          httpStatus: 200,
+          body: { success: true, idempotent: true, status: 'PAID' },
+        };
+      }
 
       const house = await tx.house.update({
         where: { id: trx.houseId },
@@ -173,8 +201,11 @@ export async function processPaymentWebhook(
     }
 
     if (targetStatus === 'EXPIRED') {
-      await tx.topupTransaction.update({
-        where: { id: trx.id },
+      await tx.topupTransaction.updateMany({
+        where: {
+          id: trx.id,
+          status: TopupStatus.PENDING,
+        },
         data: { status: TopupStatus.EXPIRED },
       });
       return {

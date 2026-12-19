@@ -46,12 +46,21 @@ export async function POST(req: Request) {
       },
     });
 
-    const charge = await createDynamicQrisCharge({
-      merchantRef: pendingTrx.id,
-      amount,
-      customerName: session.name,
-      customerPhone: session.phone,
-    });
+    let charge;
+    try {
+      charge = await createDynamicQrisCharge({
+        merchantRef: pendingTrx.id,
+        amount,
+        customerName: session.name,
+        customerPhone: session.phone,
+      });
+    } catch (chargeError) {
+      // Hapus baris PENDING yatim agar database tidak kotor jika Midtrans gagal/timeout
+      await prisma.topupTransaction
+        .delete({ where: { id: pendingTrx.id } })
+        .catch(() => {});
+      throw chargeError;
+    }
 
     const updatedTrx = await prisma.topupTransaction.update({
       where: { id: pendingTrx.id },

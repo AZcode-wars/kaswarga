@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   LedgerType,
+  Prisma,
   SourceBucket,
   TopupChannel,
   TopupStatus,
@@ -107,17 +108,29 @@ export async function POST(req: Request) {
         }
       }
 
+      // Advisory lock agar atribusi bucket DIGITAL_PG vs CASH_HAND dan saldo kas konsisten saat scan konkuren
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(742001)`;
+
       // Hitung nominal potong (Pay-per-Scan, 0 jika saldo < tarif)
       const deductAmount =
         house.activeBalance >= house.dailyRate ? house.dailyRate : 0;
 
       if (deductAmount > 0) {
-        await tx.house.update({
-          where: { id: house.id },
+        const debited = await tx.house.updateMany({
+          where: {
+            id: house.id,
+            activeBalance: { gte: deductAmount },
+          },
           data: {
             activeBalance: { decrement: deductAmount },
           },
         });
+        if (debited.count === 0) {
+          return {
+            status: 409 as const,
+            error: 'Saldo rumah berubah saat proses scan. Silakan coba lagi.',
+          };
+        }
       }
 
       const patrolLog = await tx.patrolLog.create({
@@ -187,6 +200,15 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      return NextResponse.json(
+        { error: 'Rumah ini sudah dipindai pada siklus malam ini.' },
+        { status: 409 }
+      );
+    }
     console.error('Patrol scan error:', error);
     return NextResponse.json(
       { error: 'Terjadi kesalahan saat memproses scan ronda.' },

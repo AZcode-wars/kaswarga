@@ -531,10 +531,17 @@ export default function WargaClient({
                       </button>
                     )}
                   </>
-                ) : (
+                ) : activeQris.status === 'PAID' ? (
                   <div className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
                     <span>Pembayaran berhasil! Saldo sudah bertambah.</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                    <span>
+                      Tagihan QRIS sudah kedaluwarsa atau dibatalkan. Silakan
+                      buat top-up baru.
+                    </span>
                   </div>
                 )}
 

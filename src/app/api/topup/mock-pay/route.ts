@@ -3,12 +3,13 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import {
   getPaymentGatewayMode,
+  isVercelProduction,
   signMockWebhookPayload,
 } from '@/lib/payment-gateway';
 import { processPaymentWebhook } from '@/lib/webhook-processor';
 
 export async function POST(req: Request) {
-  if (getPaymentGatewayMode() !== 'MOCK') {
+  if (isVercelProduction() || getPaymentGatewayMode() !== 'MOCK') {
     return NextResponse.json(
       { error: 'Simulasi hanya tersedia di mode MOCK.' },
       { status: 403 }
