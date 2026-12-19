@@ -9,8 +9,8 @@ export default defineConfig({
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {
-    if (branch.isDefault) {
-      // Default branch: no overrides, uses project defaults
+    if (branch.isDefault || branch.name === "staging") {
+      // Default and staging branches are permanent (no auto-expire)
       return {};
     }
     if (!branch.exists) {
