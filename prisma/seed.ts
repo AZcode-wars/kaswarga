@@ -63,6 +63,8 @@ async function main() {
         ownerName: h.ownerName,
         qrToken: h.qrToken,
         activeBalance: h.activeBalance,
+        pgBalance: 0,
+        cashBalance: h.activeBalance,
         dailyRate: h.dailyRate,
       },
     });

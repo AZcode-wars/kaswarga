@@ -2,7 +2,16 @@ import { NextResponse } from 'next/server';
 import { TopupChannel, TopupStatus } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { createDynamicQrisCharge } from '@/lib/payment-gateway';
+import {
+  calculateQrisPgFee,
+  createDynamicQrisCharge,
+  getPaymentGatewayMode,
+} from '@/lib/payment-gateway';
+import {
+  getFirstZodError,
+  isUniqueConstraintError,
+  qrisTopupSchema,
+} from '@/lib/validation';
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -15,13 +24,39 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const amount = Number.parseInt(String(body.amount ?? 0), 10);
+    const headerKey = req.headers.get('idempotency-key')?.trim() || undefined;
+    const parsed = qrisTopupSchema.safeParse({
+      ...body,
+      idempotencyKey: body?.idempotencyKey ?? headerKey,
+    });
 
-    if (!Number.isInteger(amount) || amount < 1000 || amount % 500 !== 0) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Nominal top-up minimal Rp 1.000 dan kelipatan Rp 500.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
+    }
+
+    const { amount, idempotencyKey } = parsed.data;
+    const mode = getPaymentGatewayMode();
+
+    if (idempotencyKey) {
+      const existing = await prisma.topupTransaction.findUnique({
+        where: { idempotencyKey },
+      });
+      if (existing && existing.houseId === session.houseId) {
+        return NextResponse.json(
+          {
+            transaction: existing,
+            qrString: existing.qrString,
+            qrUrl: existing.qrUrl,
+            expiresAt: existing.expiresAt?.toISOString() ?? null,
+            mode,
+            idempotent: true,
+          },
+          { status: 200 }
+        );
+      }
     }
 
     const house = await prisma.house.findUnique({
@@ -35,12 +70,18 @@ export async function POST(req: Request) {
       );
     }
 
+    const feeBreakdown = calculateQrisPgFee(amount, mode);
+
     const pendingTrx = await prisma.topupTransaction.create({
       data: {
         houseId: house.id,
         amount,
+        grossAmount: feeBreakdown.grossAmount,
+        pgFee: feeBreakdown.pgFee,
+        netAmount: feeBreakdown.netAmount,
         dailyRateSet: house.dailyRate,
         channel: TopupChannel.QRIS_PG,
+        idempotencyKey: idempotencyKey ?? null,
         status: TopupStatus.PENDING,
         createdById: session.userId,
       },
@@ -64,7 +105,12 @@ export async function POST(req: Request) {
 
     const updatedTrx = await prisma.topupTransaction.update({
       where: { id: pendingTrx.id },
-      data: { pgReference: charge.pgReference },
+      data: {
+        pgReference: charge.pgReference,
+        qrString: charge.qrString,
+        qrUrl: charge.qrUrl,
+        expiresAt: charge.expiresAt ? new Date(charge.expiresAt) : null,
+      },
     });
 
     return NextResponse.json(
@@ -78,6 +124,12 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: 'Permintaan top-up duplikat terdeteksi. Silakan cek riwayat.' },
+        { status: 409 }
+      );
+    }
     console.error('Create QRIS topup error:', error);
     return NextResponse.json(
       { error: 'Gagal membuat tagihan QRIS.' },

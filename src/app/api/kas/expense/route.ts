@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { getKasSummary } from '@/lib/ledger';
 import { saveReceiptFile } from '@/lib/storage';
+import { MAX_EXPENSE_AMOUNT } from '@/lib/validation';
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -29,9 +30,11 @@ export async function POST(req: Request) {
     }
     const sourceBucket = sourceBucketRaw as SourceBucket;
 
-    if (!Number.isInteger(amount) || amount <= 0) {
+    if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_EXPENSE_AMOUNT) {
       return NextResponse.json(
-        { error: 'Nominal pengeluaran harus bilangan bulat lebih dari 0.' },
+        {
+          error: `Nominal pengeluaran harus antara Rp 1 dan Rp ${MAX_EXPENSE_AMOUNT.toLocaleString('id-ID')}.`,
+        },
         { status: 400 }
       );
     }
@@ -61,7 +64,7 @@ export async function POST(req: Request) {
       const summary = await getKasSummary(tx);
       const availableForBucket =
         sourceBucket === SourceBucket.DIGITAL_PG
-          ? summary.availableKas.digitalPg
+          ? summary.availableKas.withdrawableDigitalPg
           : summary.availableKas.cashHand;
 
       if (amount > availableForBucket) {

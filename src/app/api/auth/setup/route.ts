@@ -3,6 +3,11 @@ import bcrypt from 'bcryptjs';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/auth';
+import {
+  getFirstZodError,
+  isUniqueConstraintError,
+  setupSchema,
+} from '@/lib/validation';
 
 export async function GET() {
   const bendaharaCount = await prisma.user.count({
@@ -14,24 +19,16 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const name = String(body.name ?? '').trim();
-    const phone = String(body.phone ?? '').trim();
-    const password = String(body.password ?? '').trim();
+    const parsed = setupSchema.safeParse(body);
 
-    if (!name || !phone) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Nama lengkap dan Nomor HP wajib diisi.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
 
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: 'PIN / Password minimal 6 karakter.' },
-        { status: 400 }
-      );
-    }
-
+    const { name, phone, password } = parsed.data;
     const passwordHash = await bcrypt.hash(password, 10);
 
     const created = await prisma.$transaction(async (tx) => {
@@ -91,10 +88,15 @@ export async function POST(req: Request) {
     return response;
   } catch (error: unknown) {
     console.error('Setup error:', error);
-    const message =
-      error instanceof Error && error.message.includes('Unique constraint')
-        ? 'Nomor HP sudah terdaftar.'
-        : 'Gagal menyelesaikan setup awal.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: 'Nomor HP sudah terdaftar.' },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { error: 'Gagal menyelesaikan setup awal.' },
+      { status: 400 }
+    );
   }
 }

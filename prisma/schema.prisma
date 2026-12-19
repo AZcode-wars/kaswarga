@@ -28,6 +28,14 @@ enum LedgerType {
   IN_JIMPITAN
   OUT_EXPENSE
   PAYOUT_PG
+  PG_FEE
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PROCESSING
+  SETTLED
+  FAILED
 }
 
 enum SourceBucket {
@@ -49,6 +57,7 @@ model User {
   patrolLogs        PatrolLog[]        @relation("PatrolUser")
   patrolSchedules   PatrolSchedule[]   @relation("ScheduledUser")
   recordedLedgers   KasLedger[]        @relation("LedgerRecordedBy")
+  payoutRequests    PayoutRequest[]    @relation("PayoutRequestedBy")
 
   @@map("users")
 }
@@ -59,6 +68,8 @@ model House {
   ownerName     String   @map("owner_name")
   qrToken       String   @unique @map("qr_token")
   activeBalance Int      @default(0) @map("active_balance")
+  pgBalance     Int      @default(0) @map("pg_balance")
+  cashBalance   Int      @default(0) @map("cash_balance")
   dailyRate     Int      @default(1000) @map("daily_rate")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -73,18 +84,26 @@ model House {
 model TopupTransaction {
   id           String       @id @default(cuid())
   houseId      String       @map("house_id")
-  amount       Int
-  dailyRateSet Int          @map("daily_rate_set")
-  channel      TopupChannel
-  pgReference  String?      @unique @map("pg_reference")
-  status       TopupStatus  @default(PENDING)
-  createdById  String       @map("created_by")
-  paidAt       DateTime?    @map("paid_at")
-  createdAt    DateTime     @default(now()) @map("created_at")
+  amount         Int
+  grossAmount    Int          @default(0) @map("gross_amount")
+  pgFee          Int          @default(0) @map("pg_fee")
+  netAmount      Int          @default(0) @map("net_amount")
+  dailyRateSet   Int          @map("daily_rate_set")
+  channel        TopupChannel
+  pgReference    String?      @unique @map("pg_reference")
+  idempotencyKey String?      @unique @map("idempotency_key")
+  qrString       String?      @map("qr_string")
+  qrUrl          String?      @map("qr_url")
+  expiresAt      DateTime?    @map("expires_at")
+  status         TopupStatus  @default(PENDING)
+  createdById    String       @map("created_by")
+  paidAt         DateTime?    @map("paid_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
 
   house     House @relation(fields: [houseId], references: [id], onDelete: Cascade)
   createdBy User  @relation("TopupCreatedBy", fields: [createdById], references: [id])
 
+  @@index([status, channel, createdAt])
   @@map("topup_transactions")
 }
 
@@ -114,9 +133,52 @@ model KasLedger {
   recordedById String       @map("recorded_by")
   createdAt    DateTime     @default(now()) @map("created_at")
 
-  recordedBy User @relation("LedgerRecordedBy", fields: [recordedById], references: [id])
+  recordedBy    User           @relation("LedgerRecordedBy", fields: [recordedById], references: [id])
+  payoutRequest PayoutRequest?
 
   @@map("kas_ledger")
+}
+
+model PaymentWebhookLog {
+  id             String   @id @default(cuid())
+  provider       String
+  orderId        String?  @map("order_id")
+  pgReference    String?  @map("pg_reference")
+  eventStatus    String?  @map("event_status")
+  signatureValid Boolean  @default(false) @map("signature_valid")
+  httpStatus     Int      @map("http_status")
+  errorMessage   String?  @map("error_message")
+  payload        String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("payment_webhook_logs")
+}
+
+model PayoutRequest {
+  id            String       @id @default(cuid())
+  amount        Int
+  bankName      String       @map("bank_name")
+  accountNumber String       @map("account_number")
+  accountHolder String       @map("account_holder")
+  status        PayoutStatus @default(REQUESTED)
+  proofUrl      String?      @map("proof_url")
+  notes         String?
+  failureReason String?      @map("failure_reason")
+  requestedById String       @map("requested_by")
+  processedAt   DateTime?    @map("processed_at")
+  settledAt     DateTime?    @map("settled_at")
+  failedAt      DateTime?    @map("failed_at")
+  ledgerEntryId String?      @unique @map("ledger_entry_id")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  requestedBy User       @relation("PayoutRequestedBy", fields: [requestedById], references: [id])
+  ledgerEntry KasLedger? @relation(fields: [ledgerEntryId], references: [id])
+
+  @@index([status])
+  @@map("payout_requests")
 }
 
 model AppSetting {

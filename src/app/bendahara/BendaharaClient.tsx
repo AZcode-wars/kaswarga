@@ -56,6 +56,23 @@ interface Schedule {
   user: PatrolUser;
 }
 
+interface PayoutItem {
+  id: string;
+  amount: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  status: 'REQUESTED' | 'PROCESSING' | 'SETTLED' | 'FAILED';
+  proofUrl: string | null;
+  notes: string | null;
+  failureReason: string | null;
+  requestedByName: string;
+  processedAt: string | null;
+  settledAt: string | null;
+  failedAt: string | null;
+  createdAt: string;
+}
+
 type TabKey = 'houses' | 'accounts' | 'schedules' | 'print' | 'kas';
 
 export default function BendaharaClient({ userName }: { userName: string }) {
@@ -86,8 +103,16 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   // Buku Kas (Double-Bucket Ledger), Payout PG & Pengeluaran
   const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
   const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
+  const [payouts, setPayouts] = useState<PayoutItem[]>([]);
   const [payoutAmount, setPayoutAmount] = useState('');
-  const [payoutBank, setPayoutBank] = useState('BRI Kas RT 01');
+  const [payoutBankName, setPayoutBankName] = useState('BRI');
+  const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
+  const [payoutAccountHolder, setPayoutAccountHolder] = useState('Kas RT 01');
+  const [settlingPayoutId, setSettlingPayoutId] = useState<string | null>(null);
+  const [settleProofFile, setSettleProofFile] = useState<File | null>(null);
+  const [failingPayoutId, setFailingPayoutId] = useState<string | null>(null);
+  const [failReason, setFailReason] = useState('');
+  const [updatingPayout, setUpdatingPayout] = useState(false);
   const [expenseSource, setExpenseSource] = useState<'CASH_HAND' | 'DIGITAL_PG'>(
     'CASH_HAND'
   );
@@ -140,11 +165,18 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
   async function loadKas() {
     try {
-      const res = await fetch('/api/kas/summary');
-      if (res.ok) {
-        const data = await res.json();
+      const [kasRes, payoutRes] = await Promise.all([
+        fetch('/api/kas/summary'),
+        fetch('/api/kas/payout'),
+      ]);
+      if (kasRes.ok) {
+        const data = await kasRes.json();
         setKasSummary(data.summary);
         setKasEntries(data.entries);
+      }
+      if (payoutRes.ok) {
+        const data = await payoutRes.json();
+        setPayouts(data.payouts ?? []);
       }
     } finally {
       setLoadingKas(false);
@@ -197,12 +229,20 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     if (!selectedHouseId) return;
     setError('');
     setMessage('');
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : undefined;
     const res = await fetch('/api/topup/cash', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      },
       body: JSON.stringify({
         houseId: selectedHouseId,
         amount: cashAmount,
+        idempotencyKey,
       }),
     });
     const data = await res.json();
@@ -266,18 +306,67 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     const res = await fetch('/api/kas/payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: payoutAmount, bankInfo: payoutBank }),
+      body: JSON.stringify({
+        amount: payoutAmount,
+        bankName: payoutBankName,
+        accountNumber: payoutAccountNumber,
+        accountHolder: payoutAccountHolder,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error || 'Payout gagal.');
+      setError(data.error || 'Pengajuan payout gagal.');
       return;
     }
     setMessage(
-      `Payout PG Rp ${Number(payoutAmount).toLocaleString('id-ID')} berhasil dicatat.`
+      `Pengajuan payout Rp ${Number(payoutAmount).toLocaleString('id-ID')} (status REQUESTED) berhasil dibuat.`
     );
     setPayoutAmount('');
     await loadKas();
+  }
+
+  async function handleTransitionPayout(
+    id: string,
+    status: 'PROCESSING' | 'SETTLED' | 'FAILED',
+    opts?: { proof?: File | null; failureReason?: string }
+  ) {
+    setError('');
+    setMessage('');
+    setUpdatingPayout(true);
+    try {
+      let res: Response;
+      if (status === 'SETTLED' && opts?.proof) {
+        const fd = new FormData();
+        fd.append('status', status);
+        fd.append('proof', opts.proof);
+        res = await fetch(`/api/kas/payout/${id}`, {
+          method: 'PATCH',
+          body: fd,
+        });
+      } else {
+        res = await fetch(`/api/kas/payout/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status,
+            ...(opts?.failureReason ? { failureReason: opts.failureReason } : {}),
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal memperbarui status payout.');
+        return;
+      }
+      setMessage(`Status payout berhasil diperbarui menjadi ${status}.`);
+      setSettlingPayoutId(null);
+      setSettleProofFile(null);
+      setFailingPayoutId(null);
+      setFailReason('');
+      await loadKas();
+    } finally {
+      setUpdatingPayout(false);
+    }
   }
 
   async function handleAddExpense(e: React.FormEvent) {
@@ -1093,24 +1182,37 @@ export default function BendaharaClient({ userName }: { userName: string }) {
             </div>
 
             <div className="space-y-4 md:col-span-5">
-            {/* Form Payout PG dengan Guardrail */}
+            {/* Form Pengajuan Payout PG dengan Guardrail */}
             <form
               onSubmit={handlePayoutPg}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
               <div>
                 <h2 className="text-sm font-bold text-slate-950">
-                  Pencairan Dana PG (Mock)
+                  Pengajuan Pencairan Dana PG
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Maksimal cairkan Kas Sah di PG:{' '}
+                  Maksimal ajukan Kas Sah di PG:{' '}
                   <strong className="text-slate-950 tabular-nums">
                     Rp{' '}
-                    {(kasSummary?.availableKas.digitalPg ?? 0).toLocaleString(
-                      'id-ID'
-                    )}
+                    {(
+                      kasSummary?.availableKas.withdrawableDigitalPg ??
+                      kasSummary?.availableKas.digitalPg ??
+                      0
+                    ).toLocaleString('id-ID')}
                   </strong>
                 </p>
+                {((kasSummary?.totals?.pgFee ?? 0) > 0 ||
+                  (kasSummary?.totals?.pendingPayoutPg ?? 0) > 0) && (
+                  <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                    MDR PG: Rp{' '}
+                    {(kasSummary?.totals?.pgFee ?? 0).toLocaleString('id-ID')} •
+                    Tertahan: Rp{' '}
+                    {(kasSummary?.totals?.pendingPayoutPg ?? 0).toLocaleString(
+                      'id-ID'
+                    )}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -1124,26 +1226,220 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   required
                 />
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nama Bank
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="BRI / BCA / BSI"
+                    value={payoutBankName}
+                    onChange={(e) => setPayoutBankName(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    No. Rekening
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="1234567890"
+                    value={payoutAccountNumber}
+                    onChange={(e) =>
+                      setPayoutAccountNumber(e.target.value.replace(/\D/g, ''))
+                    }
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                    required
+                  />
+                </div>
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Rekening Tujuan RT
+                  Atas Nama Rekening RT
                 </label>
                 <input
                   type="text"
-                  value={payoutBank}
-                  onChange={(e) => setPayoutBank(e.target.value)}
+                  value={payoutAccountHolder}
+                  onChange={(e) => setPayoutAccountHolder(e.target.value)}
                   className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   required
                 />
               </div>
               <button
                 type="submit"
-                disabled={!payoutAmount || Number(payoutAmount) <= 0 || !payoutBank.trim()}
+                disabled={
+                  !payoutAmount ||
+                  Number(payoutAmount) <= 0 ||
+                  !payoutBankName.trim() ||
+                  payoutAccountNumber.length < 5 ||
+                  !payoutAccountHolder.trim()
+                }
                 className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Cairkan dari PG
+                Ajukan Pencairan PG
               </button>
             </form>
+
+            {/* Daftar Status Payout PG */}
+            {payouts.length > 0 && (
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                <h3 className="text-sm font-bold text-slate-950">
+                  Riwayat Pengajuan Payout ({payouts.length})
+                </h3>
+                <div className="divide-y divide-slate-100">
+                  {payouts.map((p) => {
+                    const isOpen =
+                      p.status === 'REQUESTED' || p.status === 'PROCESSING';
+                    return (
+                      <div key={p.id} className="space-y-2 py-2.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {p.bankName} {p.accountNumber}
+                            </p>
+                            <p className="text-slate-600">
+                              a.n. {p.accountHolder} •{' '}
+                              <span
+                                className={`font-bold ${
+                                  p.status === 'SETTLED'
+                                    ? 'text-emerald-700'
+                                    : p.status === 'FAILED'
+                                      ? 'text-red-700'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {p.status}
+                              </span>
+                            </p>
+                            {p.failureReason && (
+                              <p className="text-red-600">
+                                Alasan: {p.failureReason}
+                              </p>
+                            )}
+                            {p.proofUrl && (
+                              <a
+                                href={p.proofUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block font-semibold text-blue-700 underline"
+                              >
+                                Lihat Bukti Transfer
+                              </a>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-bold text-slate-900 tabular-nums">
+                            Rp {p.amount.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+
+                        {isOpen && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.status === 'REQUESTED' && (
+                              <button
+                                type="button"
+                                disabled={updatingPayout}
+                                onClick={() =>
+                                  handleTransitionPayout(p.id, 'PROCESSING')
+                                }
+                                className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                              >
+                                Proses
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={updatingPayout}
+                              onClick={() => {
+                                setSettlingPayoutId(
+                                  settlingPayoutId === p.id ? null : p.id
+                                );
+                                setFailingPayoutId(null);
+                                setSettleProofFile(null);
+                              }}
+                              className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                            >
+                              Tandai Settled
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updatingPayout}
+                              onClick={() => {
+                                setFailingPayoutId(
+                                  failingPayoutId === p.id ? null : p.id
+                                );
+                                setSettlingPayoutId(null);
+                                setFailReason('');
+                              }}
+                              className="rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              Gagal
+                            </button>
+                          </div>
+                        )}
+
+                        {settlingPayoutId === p.id && (
+                          <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5">
+                            <label className="block text-[11px] font-semibold text-emerald-900">
+                              Unggah Bukti Transfer (opsional, maks 5 MB)
+                            </label>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={(e) =>
+                                setSettleProofFile(e.target.files?.[0] ?? null)
+                              }
+                              className="block w-full text-[11px] text-slate-700"
+                            />
+                            <button
+                              type="button"
+                              disabled={updatingPayout}
+                              onClick={() =>
+                                handleTransitionPayout(p.id, 'SETTLED', {
+                                  proof: settleProofFile,
+                                })
+                              }
+                              className="w-full rounded-lg bg-emerald-700 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                            >
+                              {updatingPayout
+                                ? 'Menyimpan...'
+                                : 'Konfirmasi Sudah Ditransfer'}
+                            </button>
+                          </div>
+                        )}
+
+                        {failingPayoutId === p.id && (
+                          <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-2.5">
+                            <input
+                              type="text"
+                              placeholder="Alasan pembatalan / gagal transfer"
+                              value={failReason}
+                              onChange={(e) => setFailReason(e.target.value)}
+                              className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              disabled={updatingPayout || !failReason.trim()}
+                              onClick={() =>
+                                handleTransitionPayout(p.id, 'FAILED', {
+                                  failureReason: failReason.trim(),
+                                })
+                              }
+                              className="w-full rounded-lg bg-red-700 py-1.5 text-[11px] font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                            >
+                              Konfirmasi Payout Gagal
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Form Catat Pengeluaran Kas + Foto Nota */}
             <form
@@ -1175,9 +1471,11 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   </option>
                   <option value="DIGITAL_PG">
                     Digital PG (Tersedia: Rp{' '}
-                    {(kasSummary?.availableKas.digitalPg ?? 0).toLocaleString(
-                      'id-ID'
-                    )}
+                    {(
+                      kasSummary?.availableKas.withdrawableDigitalPg ??
+                      kasSummary?.availableKas.digitalPg ??
+                      0
+                    ).toLocaleString('id-ID')}
                     )
                   </option>
                 </select>

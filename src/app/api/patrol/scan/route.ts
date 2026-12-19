@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
 import {
   LedgerType,
-  Prisma,
   SourceBucket,
-  TopupChannel,
-  TopupStatus,
 } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
 import { getPatrolDateWIB, getWibHour, getWibTimeString } from '@/lib/patrol-date';
+import { isUniqueConstraintError } from '@/lib/validation';
 import { isWithinPatrolWindow } from '../status/route';
 
 const COOLDOWN_MS = 10_000;
@@ -115,14 +113,22 @@ export async function POST(req: Request) {
       const deductAmount =
         house.activeBalance >= house.dailyRate ? house.dailyRate : 0;
 
+      // Konsumsi per-rumah: habiskan pgBalance dulu, sisanya dari cashBalance (split jika lintas bucket)
+      const pgTake = Math.min(house.pgBalance, deductAmount);
+      const cashTake = deductAmount - pgTake;
+
       if (deductAmount > 0) {
         const debited = await tx.house.updateMany({
           where: {
             id: house.id,
             activeBalance: { gte: deductAmount },
+            pgBalance: { gte: pgTake },
+            cashBalance: { gte: cashTake },
           },
           data: {
             activeBalance: { decrement: deductAmount },
+            ...(pgTake > 0 ? { pgBalance: { decrement: pgTake } } : {}),
+            ...(cashTake > 0 ? { cashBalance: { decrement: cashTake } } : {}),
           },
         });
         if (debited.count === 0) {
@@ -143,39 +149,31 @@ export async function POST(req: Request) {
         },
       });
 
-      if (deductAmount > 0) {
-        // Tentukan bucket sumber dana berdasarkan sisa uncollected PG vs Cash
-        const [pgTopupAgg, pgInAgg] = await Promise.all([
-          tx.topupTransaction.aggregate({
-            where: {
-              channel: TopupChannel.QRIS_PG,
-              status: TopupStatus.PAID,
-            },
-            _sum: { amount: true },
-          }),
-          tx.kasLedger.aggregate({
-            where: {
-              type: LedgerType.IN_JIMPITAN,
-              sourceBucket: SourceBucket.DIGITAL_PG,
-            },
-            _sum: { amount: true },
-          }),
-        ]);
-
-        const pgUncollected =
-          (pgTopupAgg._sum.amount ?? 0) - (pgInAgg._sum.amount ?? 0);
-
-        const sourceBucket =
-          pgUncollected >= deductAmount
-            ? SourceBucket.DIGITAL_PG
-            : SourceBucket.CASH_HAND;
-
+      if (pgTake > 0) {
         await tx.kasLedger.create({
           data: {
             type: LedgerType.IN_JIMPITAN,
-            sourceBucket,
-            amount: deductAmount,
-            description: `Jimpitan malam Rumah ${house.houseNumber}`,
+            sourceBucket: SourceBucket.DIGITAL_PG,
+            amount: pgTake,
+            description:
+              cashTake > 0
+                ? `Jimpitan malam Rumah ${house.houseNumber} (porsi Digital PG)`
+                : `Jimpitan malam Rumah ${house.houseNumber}`,
+            recordedById: session.userId,
+          },
+        });
+      }
+
+      if (cashTake > 0) {
+        await tx.kasLedger.create({
+          data: {
+            type: LedgerType.IN_JIMPITAN,
+            sourceBucket: SourceBucket.CASH_HAND,
+            amount: cashTake,
+            description:
+              pgTake > 0
+                ? `Jimpitan malam Rumah ${house.houseNumber} (porsi Cash)`
+                : `Jimpitan malam Rumah ${house.houseNumber}`,
             recordedById: session.userId,
           },
         });
@@ -200,10 +198,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
+    if (isUniqueConstraintError(error)) {
       return NextResponse.json(
         { error: 'Rumah ini sudah dipindai pada siklus malam ini.' },
         { status: 409 }

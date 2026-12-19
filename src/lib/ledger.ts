@@ -1,9 +1,8 @@
 import {
   LedgerType,
+  PayoutStatus,
   Prisma,
   SourceBucket,
-  TopupChannel,
-  TopupStatus,
 } from '@/generated/prisma';
 import { prisma } from './prisma';
 import {
@@ -24,6 +23,7 @@ export interface KasSummary {
   availableKas: {
     total: number;
     digitalPg: number;
+    withdrawableDigitalPg: number;
     cashHand: number;
   };
   tonightPatrol: {
@@ -52,6 +52,8 @@ export interface KasSummary {
     outExpensePg: number;
     outExpenseCash: number;
     payoutPg: number;
+    pendingPayoutPg: number;
+    pgFee: number;
   };
 }
 
@@ -60,42 +62,52 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
   const dayOfWeek = getPatrolDayOfWeekWIB();
   const dayName = DAY_NAMES_ID[dayOfWeek] ?? '';
 
-  const [housesAgg, pgTopupAgg, ledgerGroups, scheduledRows, patrolLogRows] =
-    await Promise.all([
-      db.house.aggregate({ _sum: { activeBalance: true } }),
-      db.topupTransaction.aggregate({
-        where: {
-          channel: TopupChannel.QRIS_PG,
-          status: TopupStatus.PAID,
-        },
-        _sum: { amount: true },
-      }),
-      db.kasLedger.groupBy({
-        by: ['type', 'sourceBucket'],
-        _sum: { amount: true },
-      }),
-      db.patrolSchedule.findMany({
-        where: { dayOfWeek },
-        orderBy: { createdAt: 'asc' },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              house: { select: { houseNumber: true } },
-            },
+  const [
+    housesAgg,
+    ledgerGroups,
+    pendingPayoutAgg,
+    scheduledRows,
+    patrolLogRows,
+  ] = await Promise.all([
+    db.house.aggregate({
+      _sum: {
+        activeBalance: true,
+        pgBalance: true,
+        cashBalance: true,
+      },
+    }),
+    db.kasLedger.groupBy({
+      by: ['type', 'sourceBucket'],
+      _sum: { amount: true },
+    }),
+    db.payoutRequest.aggregate({
+      where: {
+        status: { in: [PayoutStatus.REQUESTED, PayoutStatus.PROCESSING] },
+      },
+      _sum: { amount: true },
+    }),
+    db.patrolSchedule.findMany({
+      where: { dayOfWeek },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            house: { select: { houseNumber: true } },
           },
         },
-      }),
-      db.patrolLog.findMany({
-        where: { patrolDate },
-        orderBy: { scannedAt: 'desc' },
-        include: {
-          house: { select: { houseNumber: true, ownerName: true } },
-          patrolUser: { select: { name: true } },
-        },
-      }),
-    ]);
+      },
+    }),
+    db.patrolLog.findMany({
+      where: { patrolDate },
+      orderBy: { scannedAt: 'desc' },
+      include: {
+        house: { select: { houseNumber: true, ownerName: true } },
+        patrolUser: { select: { name: true } },
+      },
+    }),
+  ]);
 
   const sumFor = (type: LedgerType, bucket: SourceBucket): number => {
     const found = ledgerGroups.find(
@@ -109,17 +121,17 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
   const outExpensePg = sumFor(LedgerType.OUT_EXPENSE, SourceBucket.DIGITAL_PG);
   const outExpenseCash = sumFor(LedgerType.OUT_EXPENSE, SourceBucket.CASH_HAND);
   const payoutPg = sumFor(LedgerType.PAYOUT_PG, SourceBucket.DIGITAL_PG);
+  const pgFee = sumFor(LedgerType.PG_FEE, SourceBucket.DIGITAL_PG);
+  const pendingPayoutPg = pendingPayoutAgg._sum.amount ?? 0;
 
+  // Atribusi langsung per rumah (tidak lagi mengurangkan pool global)
+  const uncollectedDigitalPg = housesAgg._sum.pgBalance ?? 0;
+  const uncollectedCashHand = housesAgg._sum.cashBalance ?? 0;
   const totalHouseBalance = housesAgg._sum.activeBalance ?? 0;
-  const pgTopupPaid = pgTopupAgg._sum.amount ?? 0;
 
-  const uncollectedDigitalPg = Math.max(0, pgTopupPaid - inJimpitanPg);
-  const uncollectedCashHand = Math.max(
-    0,
-    totalHouseBalance - uncollectedDigitalPg
-  );
-
-  const availableDigitalPg = inJimpitanPg - outExpensePg - payoutPg;
+  // Saldo Kas RT Sah di PG sudah dikurangi biaya MDR PG yang ditanggung RT
+  const availableDigitalPg = inJimpitanPg - outExpensePg - payoutPg - pgFee;
+  const withdrawableDigitalPg = Math.max(0, availableDigitalPg - pendingPayoutPg);
   const availableCashHand = inJimpitanCash - outExpenseCash;
 
   return {
@@ -131,6 +143,7 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
     availableKas: {
       total: availableDigitalPg + availableCashHand,
       digitalPg: availableDigitalPg,
+      withdrawableDigitalPg,
       cashHand: availableCashHand,
     },
     tonightPatrol: {
@@ -159,6 +172,8 @@ export async function getKasSummary(db: DbClient = prisma): Promise<KasSummary> 
       outExpensePg,
       outExpenseCash,
       payoutPg,
+      pendingPayoutPg,
+      pgFee,
     },
   };
 }

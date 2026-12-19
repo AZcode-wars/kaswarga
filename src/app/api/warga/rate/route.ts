@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { dailyRateSchema, getFirstZodError } from '@/lib/validation';
 
 export async function PATCH(req: Request) {
   const session = await getSession();
@@ -13,18 +14,18 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
-    const dailyRate = Number.parseInt(String(body.dailyRate ?? 0), 10);
+    const parsed = dailyRateSchema.safeParse(body);
 
-    if (!Number.isInteger(dailyRate) || dailyRate < 500 || dailyRate % 500 !== 0) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Tarif per malam harus kelipatan Rp 500 (minimal Rp 500).' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
 
     const house = await prisma.house.update({
       where: { id: session.houseId },
-      data: { dailyRate },
+      data: { dailyRate: parsed.data.dailyRate },
     });
 
     return NextResponse.json({ house });

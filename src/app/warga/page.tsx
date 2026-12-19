@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import { getPaymentGatewayMode } from '@/lib/payment-gateway';
 import { prisma } from '@/lib/prisma';
 import WargaClient from './WargaClient';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -31,10 +32,19 @@ async function WargaContent() {
       : Promise.resolve([]),
   ]);
 
+  let paymentMode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION' =
+    'MIDTRANS_PRODUCTION';
+  try {
+    paymentMode = getPaymentGatewayMode();
+  } catch {
+    // Keep non-MOCK fallback so UI never exposes mock controls on misconfigured prod
+  }
+
   return (
     <WargaClient
       userName={session.name}
       canPatrolToday={canPatrolToday}
+      paymentMode={paymentMode}
       house={
         house
           ? {
@@ -57,8 +67,13 @@ async function WargaContent() {
       topupHistory={topups.map((t) => ({
         id: t.id,
         amount: t.amount,
+        pgFee: t.pgFee,
         channel: t.channel,
         status: t.status,
+        pgReference: t.pgReference,
+        qrString: t.qrString,
+        qrUrl: t.qrUrl,
+        expiresAt: t.expiresAt ? t.expiresAt.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
         paidAt: t.paidAt ? t.paidAt.toISOString() : null,
       }))}

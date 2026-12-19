@@ -4,6 +4,11 @@ import bcrypt from 'bcryptjs';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import {
+  createHouseSchema,
+  getFirstZodError,
+  isUniqueConstraintError,
+} from '@/lib/validation';
 
 export async function GET() {
   const session = await getSession();
@@ -31,18 +36,16 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const houseNumber = String(body.houseNumber ?? '').trim();
-    const ownerName = String(body.ownerName ?? '').trim();
-    const phone = body.phone ? String(body.phone).trim() : '';
-    const pin = body.pin ? String(body.pin).trim() : '123456';
+    const parsed = createHouseSchema.safeParse(body);
 
-    if (!houseNumber || !ownerName) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Nomor rumah dan nama pemilik wajib diisi.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
 
+    const { houseNumber, ownerName, phone, pin } = parsed.data;
     const qrToken = `qr-${crypto.randomUUID()}`;
 
     const created = await prisma.$transaction(async (tx) => {
@@ -53,6 +56,8 @@ export async function POST(req: Request) {
           qrToken,
           dailyRate: 1000,
           activeBalance: 0,
+          pgBalance: 0,
+          cashBalance: 0,
         },
       });
 
@@ -75,10 +80,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ house: created }, { status: 201 });
   } catch (error: unknown) {
     console.error('Create house error:', error);
-    const message =
-      error instanceof Error && error.message.includes('Unique constraint')
-        ? 'Nomor rumah atau nomor HP sudah terdaftar.'
-        : 'Gagal menambahkan rumah.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: 'Nomor rumah atau nomor HP sudah terdaftar.' },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { error: 'Gagal menambahkan rumah.' },
+      { status: 400 }
+    );
   }
 }

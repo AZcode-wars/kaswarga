@@ -11,6 +11,8 @@ const REVIEWER_HOUSE = {
   ownerName: 'Reviewer Midtrans (Demo)',
   qrToken: 'qr-demo-midtrans',
   activeBalance: 50000,
+  pgBalance: 0,
+  cashBalance: 50000,
   dailyRate: 1000,
 };
 

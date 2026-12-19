@@ -1,4 +1,9 @@
-import { TopupStatus } from '@/generated/prisma';
+import {
+  LedgerType,
+  SourceBucket,
+  TopupChannel,
+  TopupStatus,
+} from '@/generated/prisma';
 import { prisma } from './prisma';
 import {
   getPaymentGatewayMode,
@@ -27,112 +32,46 @@ interface MockWebhookPayload {
   status?: string;
 }
 
-export async function processPaymentWebhook(
-  rawBody: string,
-  mockSignatureHeader: string | null
-): Promise<WebhookProcessResult> {
-  if (!rawBody || !rawBody.trim()) {
-    return {
-      httpStatus: 200,
-      body: { success: true, ping: true },
-    };
-  }
+const MAX_LOG_PAYLOAD_CHARS = 8_000;
 
-  let parsed: MidtransWebhookPayload & MockWebhookPayload;
+export async function logPaymentWebhookEvent(entry: {
+  provider: string;
+  orderId?: string | null;
+  pgReference?: string | null;
+  eventStatus?: string | null;
+  signatureValid: boolean;
+  httpStatus: number;
+  errorMessage?: string | null;
+  payload: string;
+}): Promise<void> {
   try {
-    parsed = JSON.parse(rawBody);
-  } catch {
-    return {
-      httpStatus: 400,
-      body: { error: 'Invalid JSON payload' },
-    };
-  }
-
-  const isMidtransPayload = Boolean(parsed.signature_key && parsed.order_id);
-
-  let lookupById: string | null = null;
-  let lookupByPgRef: string | null = null;
-  let expectedGrossAmount: number | null = null;
-  let targetStatus: 'PAID' | 'EXPIRED' | 'PENDING' = 'PENDING';
-
-  if (isMidtransPayload) {
-    const valid = verifyMidtransSignature({
-      orderId: String(parsed.order_id ?? ''),
-      statusCode: String(parsed.status_code ?? ''),
-      grossAmount: String(parsed.gross_amount ?? ''),
-      signatureKey: String(parsed.signature_key ?? ''),
+    await prisma.paymentWebhookLog.create({
+      data: {
+        provider: entry.provider,
+        orderId: entry.orderId ?? null,
+        pgReference: entry.pgReference ?? null,
+        eventStatus: entry.eventStatus ?? null,
+        signatureValid: entry.signatureValid,
+        httpStatus: entry.httpStatus,
+        errorMessage: entry.errorMessage ?? null,
+        payload: entry.payload.slice(0, MAX_LOG_PAYLOAD_CHARS),
+      },
     });
-
-    if (!valid) {
-      return {
-        httpStatus: 403,
-        body: { error: 'Invalid Midtrans signature_key' },
-      };
-    }
-
-    if (String(parsed.order_id).startsWith('payment_notif_test_')) {
-      return {
-        httpStatus: 200,
-        body: { success: true, test: true },
-      };
-    }
-
-    lookupById = String(parsed.order_id);
-    const parsedGross = Number(parsed.gross_amount);
-    if (!Number.isFinite(parsedGross) || parsedGross <= 0) {
-      return {
-        httpStatus: 400,
-        body: { error: 'Invalid gross_amount' },
-      };
-    }
-    expectedGrossAmount = Math.round(parsedGross);
-    const txStatus = String(parsed.transaction_status ?? '').toLowerCase();
-    const fraudStatus = String(parsed.fraud_status ?? '').toLowerCase();
-
-    if (
-      txStatus === 'settlement' ||
-      (txStatus === 'capture' && (!fraudStatus || fraudStatus === 'accept'))
-    ) {
-      targetStatus = 'PAID';
-    } else if (
-      txStatus === 'expire' ||
-      txStatus === 'cancel' ||
-      txStatus === 'deny'
-    ) {
-      targetStatus = 'EXPIRED';
-    }
-  } else {
-    if (getPaymentGatewayMode() !== 'MOCK') {
-      return {
-        httpStatus: 403,
-        body: { error: 'Invalid webhook payload for live mode' },
-      };
-    }
-
-    if (!verifyMockWebhookSignature(rawBody, mockSignatureHeader)) {
-      return {
-        httpStatus: 403,
-        body: { error: 'Invalid webhook signature' },
-      };
-    }
-
-    lookupByPgRef = String(parsed.reference ?? '').trim() || null;
-    lookupById = String(parsed.merchant_ref ?? '').trim() || null;
-    const mockStatus = String(parsed.status ?? '').toUpperCase();
-    if (mockStatus === 'PAID') targetStatus = 'PAID';
-    else if (mockStatus === 'EXPIRED' || mockStatus === 'FAILED') {
-      targetStatus = 'EXPIRED';
-    }
+  } catch (err) {
+    // Audit log tidak boleh menggagalkan proses settlement pembayaran
+    console.error('Failed to write PaymentWebhookLog:', err);
   }
+}
 
-  if (!lookupById && !lookupByPgRef) {
-    return {
-      httpStatus: 400,
-      body: { error: 'Missing order reference' },
-    };
-  }
+export async function applyTopupStatusTransition(params: {
+  lookupById: string | null;
+  lookupByPgRef: string | null;
+  expectedGrossAmount: number | null;
+  targetStatus: 'PAID' | 'EXPIRED' | 'PENDING';
+}): Promise<WebhookProcessResult> {
+  const { lookupById, lookupByPgRef, expectedGrossAmount, targetStatus } = params;
 
-  const result = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const trx = lookupById
       ? await tx.topupTransaction.findUnique({ where: { id: lookupById } })
       : await tx.topupTransaction.findUnique({
@@ -146,15 +85,14 @@ export async function processPaymentWebhook(
       };
     }
 
-    // Tolak jika nominal webhook Midtrans tidak cocok dengan nominal transaksi di DB
-    if (expectedGrossAmount !== null && expectedGrossAmount !== trx.amount) {
+    const expectedAmount = trx.grossAmount > 0 ? trx.grossAmount : trx.amount;
+    if (expectedGrossAmount !== null && expectedGrossAmount !== expectedAmount) {
       return {
         httpStatus: 400,
         body: { error: 'gross_amount mismatch' },
       };
     }
 
-    // Idempotency guardrail: jangan tambah saldo 2x jika sudah PAID
     if (trx.status === TopupStatus.PAID) {
       return {
         httpStatus: 200,
@@ -164,6 +102,9 @@ export async function processPaymentWebhook(
 
     if (targetStatus === 'PAID') {
       const paidAt = new Date();
+      // Advisory lock agar pencatatan PG_FEE dan saldo tetap konsisten saat konkuren
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(742001)`;
+
       // Atomic conditional update: hanya 1 worker konkuren yang boleh klaim PAID
       const claimed = await tx.topupTransaction.updateMany({
         where: {
@@ -183,12 +124,29 @@ export async function processPaymentWebhook(
         };
       }
 
+      const isQrisPg = trx.channel === TopupChannel.QRIS_PG;
       const house = await tx.house.update({
         where: { id: trx.houseId },
         data: {
           activeBalance: { increment: trx.amount },
+          ...(isQrisPg
+            ? { pgBalance: { increment: trx.amount } }
+            : { cashBalance: { increment: trx.amount } }),
         },
       });
+
+      // Catat biaya MDR PG (ditanggung RT dari bucket DIGITAL_PG) jika > 0
+      if (isQrisPg && trx.pgFee > 0) {
+        await tx.kasLedger.create({
+          data: {
+            type: LedgerType.PG_FEE,
+            sourceBucket: SourceBucket.DIGITAL_PG,
+            amount: trx.pgFee,
+            description: `Biaya MDR QRIS top-up ${house.houseNumber} (ref ${trx.id.slice(-8)})`,
+            recordedById: trx.createdById,
+          },
+        });
+      }
 
       return {
         httpStatus: 200,
@@ -218,6 +176,203 @@ export async function processPaymentWebhook(
       httpStatus: 200,
       body: { success: true, status: trx.status },
     };
+  });
+}
+
+export async function processPaymentWebhook(
+  rawBody: string,
+  mockSignatureHeader: string | null
+): Promise<WebhookProcessResult> {
+  if (!rawBody || !rawBody.trim()) {
+    return {
+      httpStatus: 200,
+      body: { success: true, ping: true },
+    };
+  }
+
+  let parsed: MidtransWebhookPayload & MockWebhookPayload;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    await logPaymentWebhookEvent({
+      provider: 'UNKNOWN',
+      signatureValid: false,
+      httpStatus: 400,
+      errorMessage: 'Invalid JSON payload',
+      payload: rawBody,
+    });
+    return {
+      httpStatus: 400,
+      body: { error: 'Invalid JSON payload' },
+    };
+  }
+
+  const isMidtransPayload = Boolean(parsed.signature_key && parsed.order_id);
+  const provider = isMidtransPayload ? 'MIDTRANS' : 'MOCK';
+
+  let lookupById: string | null = null;
+  let lookupByPgRef: string | null = null;
+  let expectedGrossAmount: number | null = null;
+  let eventStatus: string | null = null;
+  let targetStatus: 'PAID' | 'EXPIRED' | 'PENDING' = 'PENDING';
+
+  if (isMidtransPayload) {
+    lookupById = String(parsed.order_id);
+    lookupByPgRef = parsed.transaction_id ? String(parsed.transaction_id) : null;
+    eventStatus = parsed.transaction_status
+      ? String(parsed.transaction_status).toLowerCase()
+      : null;
+
+    const valid = verifyMidtransSignature({
+      orderId: String(parsed.order_id ?? ''),
+      statusCode: String(parsed.status_code ?? ''),
+      grossAmount: String(parsed.gross_amount ?? ''),
+      signatureKey: String(parsed.signature_key ?? ''),
+    });
+
+    if (!valid) {
+      await logPaymentWebhookEvent({
+        provider,
+        orderId: lookupById,
+        pgReference: lookupByPgRef,
+        eventStatus,
+        signatureValid: false,
+        httpStatus: 403,
+        errorMessage: 'Invalid Midtrans signature_key',
+        payload: rawBody,
+      });
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid Midtrans signature_key' },
+      };
+    }
+
+    if (lookupById.startsWith('payment_notif_test_')) {
+      await logPaymentWebhookEvent({
+        provider,
+        orderId: lookupById,
+        pgReference: lookupByPgRef,
+        eventStatus,
+        signatureValid: true,
+        httpStatus: 200,
+        errorMessage: null,
+        payload: rawBody,
+      });
+      return {
+        httpStatus: 200,
+        body: { success: true, test: true },
+      };
+    }
+
+    const parsedGross = Number(parsed.gross_amount);
+    if (!Number.isFinite(parsedGross) || parsedGross <= 0) {
+      await logPaymentWebhookEvent({
+        provider,
+        orderId: lookupById,
+        pgReference: lookupByPgRef,
+        eventStatus,
+        signatureValid: true,
+        httpStatus: 400,
+        errorMessage: 'Invalid gross_amount',
+        payload: rawBody,
+      });
+      return {
+        httpStatus: 400,
+        body: { error: 'Invalid gross_amount' },
+      };
+    }
+    expectedGrossAmount = Math.round(parsedGross);
+    const txStatus = eventStatus ?? '';
+    const fraudStatus = String(parsed.fraud_status ?? '').toLowerCase();
+
+    if (
+      txStatus === 'settlement' ||
+      (txStatus === 'capture' && (!fraudStatus || fraudStatus === 'accept'))
+    ) {
+      targetStatus = 'PAID';
+    } else if (
+      txStatus === 'expire' ||
+      txStatus === 'cancel' ||
+      txStatus === 'deny'
+    ) {
+      targetStatus = 'EXPIRED';
+    }
+  } else {
+    if (getPaymentGatewayMode() !== 'MOCK') {
+      await logPaymentWebhookEvent({
+        provider,
+        orderId: parsed.merchant_ref ? String(parsed.merchant_ref) : null,
+        pgReference: parsed.reference ? String(parsed.reference) : null,
+        eventStatus: parsed.status ? String(parsed.status) : null,
+        signatureValid: false,
+        httpStatus: 403,
+        errorMessage: 'Invalid webhook payload for live mode',
+        payload: rawBody,
+      });
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid webhook payload for live mode' },
+      };
+    }
+
+    if (!verifyMockWebhookSignature(rawBody, mockSignatureHeader)) {
+      await logPaymentWebhookEvent({
+        provider,
+        orderId: parsed.merchant_ref ? String(parsed.merchant_ref) : null,
+        pgReference: parsed.reference ? String(parsed.reference) : null,
+        eventStatus: parsed.status ? String(parsed.status) : null,
+        signatureValid: false,
+        httpStatus: 403,
+        errorMessage: 'Invalid webhook signature',
+        payload: rawBody,
+      });
+      return {
+        httpStatus: 403,
+        body: { error: 'Invalid webhook signature' },
+      };
+    }
+
+    lookupByPgRef = String(parsed.reference ?? '').trim() || null;
+    lookupById = String(parsed.merchant_ref ?? '').trim() || null;
+    const mockStatus = String(parsed.status ?? '').toUpperCase();
+    eventStatus = mockStatus || null;
+    if (mockStatus === 'PAID') targetStatus = 'PAID';
+    else if (mockStatus === 'EXPIRED' || mockStatus === 'FAILED') {
+      targetStatus = 'EXPIRED';
+    }
+  }
+
+  if (!lookupById && !lookupByPgRef) {
+    await logPaymentWebhookEvent({
+      provider,
+      signatureValid: true,
+      httpStatus: 400,
+      errorMessage: 'Missing order reference',
+      payload: rawBody,
+    });
+    return {
+      httpStatus: 400,
+      body: { error: 'Missing order reference' },
+    };
+  }
+
+  const result = await applyTopupStatusTransition({
+    lookupById,
+    lookupByPgRef,
+    expectedGrossAmount,
+    targetStatus,
+  });
+
+  await logPaymentWebhookEvent({
+    provider,
+    orderId: lookupById,
+    pgReference: lookupByPgRef,
+    eventStatus,
+    signatureValid: true,
+    httpStatus: result.httpStatus,
+    errorMessage:
+      typeof result.body.error === 'string' ? result.body.error : null,
+    payload: rawBody,
   });
 
   return result;

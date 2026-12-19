@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import { TopupChannel, TopupStatus, UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import {
+  cashTopupSchema,
+  getFirstZodError,
+  isNotFoundError,
+  isUniqueConstraintError,
+} from '@/lib/validation';
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -11,21 +17,32 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const houseId = String(body.houseId ?? '').trim();
-    const amount = Number.parseInt(String(body.amount ?? 0), 10);
+    const headerKey = req.headers.get('idempotency-key')?.trim() || undefined;
+    const parsed = cashTopupSchema.safeParse({
+      ...body,
+      idempotencyKey: body?.idempotencyKey ?? headerKey,
+    });
 
-    if (!houseId) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Rumah warga wajib dipilih.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
 
-    if (!Number.isInteger(amount) || amount <= 0) {
-      return NextResponse.json(
-        { error: 'Nominal setoran harus bilangan bulat lebih dari 0.' },
-        { status: 400 }
-      );
+    const { houseId, amount, idempotencyKey } = parsed.data;
+
+    if (idempotencyKey) {
+      const existing = await prisma.topupTransaction.findUnique({
+        where: { idempotencyKey },
+        include: { house: true },
+      });
+      if (existing) {
+        return NextResponse.json(
+          { house: existing.house, transaction: existing, idempotent: true },
+          { status: 200 }
+        );
+      }
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -33,6 +50,7 @@ export async function POST(req: Request) {
         where: { id: houseId },
         data: {
           activeBalance: { increment: amount },
+          cashBalance: { increment: amount },
         },
       });
 
@@ -40,8 +58,12 @@ export async function POST(req: Request) {
         data: {
           houseId,
           amount,
+          grossAmount: amount,
+          pgFee: 0,
+          netAmount: amount,
           dailyRateSet: updatedHouse.dailyRate,
           channel: TopupChannel.CASH_BENDAHARA,
+          idempotencyKey: idempotencyKey ?? null,
           status: TopupStatus.PAID,
           createdById: session.userId,
           paidAt: new Date(),
@@ -53,6 +75,31 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
+    if (isNotFoundError(error)) {
+      return NextResponse.json(
+        { error: 'Data rumah tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
+    if (isUniqueConstraintError(error)) {
+      const headerKey = req.headers.get('idempotency-key')?.trim();
+      if (headerKey) {
+        const existing = await prisma.topupTransaction.findUnique({
+          where: { idempotencyKey: headerKey },
+          include: { house: true },
+        });
+        if (existing) {
+          return NextResponse.json(
+            { house: existing.house, transaction: existing, idempotent: true },
+            { status: 200 }
+          );
+        }
+      }
+      return NextResponse.json(
+        { error: 'Transaksi duplikat terdeteksi.' },
+        { status: 409 }
+      );
+    }
     console.error('Cash topup error:', error);
     return NextResponse.json(
       { error: 'Gagal mencatat setoran tunai.' },

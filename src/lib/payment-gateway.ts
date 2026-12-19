@@ -17,6 +17,42 @@ export interface CreateQrisChargeResult {
   mode: PaymentGatewayMode;
 }
 
+export interface MidtransTransactionStatusResult {
+  found: boolean;
+  statusCode: string | null;
+  transactionStatus: string | null;
+  fraudStatus: string | null;
+  grossAmount: number | null;
+  transactionId: string | null;
+  raw: Record<string, unknown>;
+}
+
+export const DEFAULT_QRIS_MDR_RATE = 0.007;
+
+export function getQrisMdrRate(): number {
+  const raw = (process.env.MIDTRANS_QRIS_MDR_RATE || '').trim();
+  if (!raw) return DEFAULT_QRIS_MDR_RATE;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 0.1) {
+    return DEFAULT_QRIS_MDR_RATE;
+  }
+  return parsed;
+}
+
+export function calculateQrisPgFee(
+  grossAmount: number,
+  mode: PaymentGatewayMode = getPaymentGatewayMode()
+): { grossAmount: number; pgFee: number; netAmount: number } {
+  // Pada mode MOCK biaya 0, sedangkan di SANDBOX/PRODUCTION hitung MDR 0.7% (ditanggung RT)
+  const rate = mode === 'MOCK' ? 0 : getQrisMdrRate();
+  const pgFee = Math.round(grossAmount * rate);
+  return {
+    grossAmount,
+    pgFee,
+    netAmount: Math.max(0, grossAmount - pgFee),
+  };
+}
+
 export function isVercelProduction(): boolean {
   return process.env.VERCEL_ENV === 'production';
 }
@@ -185,5 +221,80 @@ export async function createDynamicQrisCharge(
     qrUrl: qrAction?.url ? String(qrAction.url) : null,
     expiresAt: data.expiry_time ? new Date(data.expiry_time).toISOString() : expiresAt,
     mode,
+  };
+}
+
+export async function getMidtransTransactionStatus(
+  orderId: string
+): Promise<MidtransTransactionStatusResult> {
+  const mode = getPaymentGatewayMode();
+  if (mode === 'MOCK') {
+    throw new Error('Status check API Midtrans tidak tersedia di mode MOCK.');
+  }
+
+  const serverKey = getMidtransServerKey();
+  if (!serverKey) {
+    throw new Error(
+      'MIDTRANS_SERVER_KEY belum diisi di environment variables.'
+    );
+  }
+
+  const baseUrl =
+    mode === 'MIDTRANS_PRODUCTION'
+      ? 'https://api.midtrans.com'
+      : 'https://api.sandbox.midtrans.com';
+
+  const authHeader = Buffer.from(`${serverKey}:`).toString('base64');
+
+  const response = await fetch(
+    `${baseUrl}/v2/${encodeURIComponent(orderId)}/status`,
+    {
+      method: 'GET',
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Basic ${authHeader}`,
+      },
+    }
+  );
+
+  const data = (await response.json().catch(() => ({}))) as Record<
+    string,
+    unknown
+  >;
+
+  if (response.status === 404 || String(data.status_code ?? '') === '404') {
+    return {
+      found: false,
+      statusCode: String(data.status_code ?? '404'),
+      transactionStatus: null,
+      fraudStatus: null,
+      grossAmount: null,
+      transactionId: null,
+      raw: data,
+    };
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      String(
+        data.status_message || 'Midtrans gagal mengembalikan status transaksi.'
+      )
+    );
+  }
+
+  const parsedGross = Number(data.gross_amount);
+  return {
+    found: true,
+    statusCode: data.status_code ? String(data.status_code) : null,
+    transactionStatus: data.transaction_status
+      ? String(data.transaction_status).toLowerCase()
+      : null,
+    fraudStatus: data.fraud_status
+      ? String(data.fraud_status).toLowerCase()
+      : null,
+    grossAmount: Number.isFinite(parsedGross) ? Math.round(parsedGross) : null,
+    transactionId: data.transaction_id ? String(data.transaction_id) : null,
+    raw: data,
   };
 }

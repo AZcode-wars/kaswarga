@@ -39,6 +39,12 @@ export async function GET() {
   return NextResponse.json({ schedules, users });
 }
 
+import {
+  getFirstZodError,
+  isNotFoundError,
+  scheduleCreateSchema,
+} from '@/lib/validation';
+
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session || session.role !== UserRole.BENDAHARA) {
@@ -47,31 +53,27 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const dayOfWeek = Number.parseInt(String(body.dayOfWeek ?? -1), 10);
-
     const rawUserIds: unknown[] = Array.isArray(body.userIds)
       ? body.userIds
       : body.userId
         ? [body.userId]
         : [];
 
-    const userIds = Array.from(
-      new Set(rawUserIds.map((id) => String(id).trim()).filter(Boolean))
-    );
+    const parsed = scheduleCreateSchema.safeParse({
+      dayOfWeek: body.dayOfWeek,
+      userIds: Array.from(
+        new Set(rawUserIds.map((id) => String(id).trim()).filter(Boolean))
+      ),
+    });
 
-    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Hari ronda tidak valid (0 = Ahad s/d 6 = Sabtu).' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
 
-    if (userIds.length === 0) {
-      return NextResponse.json(
-        { error: 'Pilih minimal satu warga / petugas piket.' },
-        { status: 400 }
-      );
-    }
+    const { dayOfWeek, userIds } = parsed.data;
 
     const result = await prisma.patrolSchedule.createMany({
       data: userIds.map((userId) => ({
@@ -107,6 +109,12 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Delete schedule error:', error);
+    if (isNotFoundError(error)) {
+      return NextResponse.json(
+        { error: 'Jadwal tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
     return NextResponse.json(
       { error: 'Gagal menghapus jadwal ronda.' },
       { status: 400 }

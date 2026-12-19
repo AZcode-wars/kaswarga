@@ -12,6 +12,7 @@ import {
   Home,
   LogOut,
   QrCode,
+  RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
   Wallet,
@@ -37,8 +38,13 @@ interface PatrolHistoryItem {
 interface TopupHistoryItem {
   id: string;
   amount: number;
+  pgFee: number;
   channel: string;
   status: string;
+  pgReference: string | null;
+  qrString: string | null;
+  qrUrl: string | null;
+  expiresAt: string | null;
   createdAt: string;
   paidAt: string | null;
 }
@@ -46,6 +52,7 @@ interface TopupHistoryItem {
 interface WargaClientProps {
   userName: string;
   canPatrolToday: boolean;
+  paymentMode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION';
   house: {
     id: string;
     houseNumber: string;
@@ -62,6 +69,7 @@ type WargaTab = 'home' | 'topup' | 'kas';
 export default function WargaClient({
   userName,
   canPatrolToday,
+  paymentMode,
   house,
   patrolHistory,
   topupHistory,
@@ -87,6 +95,8 @@ export default function WargaClient({
     mode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION';
   } | null>(null);
   const [simulatingPay, setSimulatingPay] = useState(false);
+  const [syncingTopupId, setSyncingTopupId] = useState<string | null>(null);
+  const [syncFeedback, setSyncFeedback] = useState('');
 
   const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
   const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
@@ -152,12 +162,20 @@ export default function WargaClient({
   async function handleCreateQris(e: React.FormEvent) {
     e.preventDefault();
     setQrisErr('');
+    setSyncFeedback('');
     setCreatingQris(true);
     try {
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : undefined;
       const res = await fetch('/api/topup/qris', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: topupAmount }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
+        body: JSON.stringify({ amount: topupAmount, idempotencyKey }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -177,6 +195,55 @@ export default function WargaClient({
       setQrisErr('Gagal terhubung ke server.');
     } finally {
       setCreatingQris(false);
+    }
+  }
+
+  function handleResumeQris(item: TopupHistoryItem) {
+    setQrisErr('');
+    setSyncFeedback('');
+    setActiveQris({
+      id: item.id,
+      amount: item.amount,
+      pgReference: item.pgReference || item.id,
+      qrString: item.qrString,
+      qrUrl: item.qrUrl,
+      status: item.status,
+      mode: paymentMode,
+    });
+    setTab('topup');
+  }
+
+  async function handleSyncTopupStatus(topupId: string) {
+    setSyncingTopupId(topupId);
+    setSyncFeedback('');
+    setQrisErr('');
+    try {
+      const res = await fetch(`/api/topup/${topupId}/sync`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncFeedback(data.error || 'Gagal memeriksa status pembayaran.');
+        return;
+      }
+      const newStatus = data.result?.newStatus as string | undefined;
+      if (newStatus && activeQris?.id === topupId) {
+        setActiveQris((prev) =>
+          prev ? { ...prev, status: newStatus } : null
+        );
+      }
+      if (newStatus === 'PAID') {
+        setSyncFeedback('Pembayaran terkonfirmasi! Saldo sudah bertambah.');
+      } else if (newStatus === 'EXPIRED') {
+        setSyncFeedback('Tagihan QRIS sudah kedaluwarsa atau dibatalkan.');
+      } else {
+        setSyncFeedback('Pembayaran masih menunggu konfirmasi.');
+      }
+      router.refresh();
+    } catch {
+      setSyncFeedback('Gagal terhubung ke server saat cek status.');
+    } finally {
+      setSyncingTopupId(null);
     }
   }
 
@@ -382,36 +449,102 @@ export default function WargaClient({
               <h2 className="text-sm font-bold text-slate-950">
                 Riwayat Top-Up ({topupHistory.length})
               </h2>
+              {syncFeedback && (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                  {syncFeedback}
+                </p>
+              )}
               {topupHistory.length === 0 ? (
                 <p className="text-xs text-slate-500">
                   Belum ada riwayat top-up.
                 </p>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {topupHistory.map((t) => (
-                    <div
-                      key={t.id}
-                      className="flex items-center justify-between py-2.5 text-xs"
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <ArrowDownLeft className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {t.channel === 'QRIS_PG'
-                              ? 'QRIS Otomatis'
-                              : 'Tunai Bendahara'}
-                          </p>
-                          <p className="text-slate-500">
-                            {new Date(t.createdAt).toLocaleString('id-ID')} •{' '}
-                            {t.status}
-                          </p>
+                  {topupHistory.map((t) => {
+                    const isPendingQris =
+                      t.channel === 'QRIS_PG' && t.status === 'PENDING';
+                    const canResume =
+                      isPendingQris && Boolean(t.qrString || t.qrUrl);
+                    return (
+                      <div key={t.id} className="space-y-2 py-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-start gap-2.5">
+                            <ArrowDownLeft
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                t.status === 'PAID'
+                                  ? 'text-emerald-600'
+                                  : t.status === 'PENDING'
+                                    ? 'text-amber-600'
+                                    : 'text-slate-400'
+                              }`}
+                            />
+                            <div>
+                              <p className="font-semibold text-slate-900">
+                                {t.channel === 'QRIS_PG'
+                                  ? 'QRIS Otomatis'
+                                  : 'Tunai Bendahara'}
+                              </p>
+                              <p className="text-slate-500">
+                                {new Date(t.createdAt).toLocaleString('id-ID')}{' '}
+                                •{' '}
+                                <span
+                                  className={`font-semibold ${
+                                    t.status === 'PAID'
+                                      ? 'text-emerald-700'
+                                      : t.status === 'PENDING'
+                                        ? 'text-amber-700'
+                                        : 'text-slate-500'
+                                  }`}
+                                >
+                                  {t.status}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              t.status === 'PAID'
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            +Rp {t.amount.toLocaleString('id-ID')}
+                          </span>
                         </div>
+                        {isPendingQris && (
+                          <div className="flex flex-wrap gap-2 pl-6">
+                            {canResume && (
+                              <button
+                                type="button"
+                                onClick={() => handleResumeQris(t)}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                              >
+                                <QrCode className="h-3.5 w-3.5" />
+                                <span>Lanjutkan Bayar</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={syncingTopupId === t.id}
+                              onClick={() => handleSyncTopupStatus(t.id)}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`h-3.5 w-3.5 ${
+                                  syncingTopupId === t.id ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>
+                                {syncingTopupId === t.id
+                                  ? 'Memeriksa...'
+                                  : 'Cek Status'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <span className="font-bold text-emerald-700 tabular-nums">
-                        +Rp {t.amount.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -518,6 +651,26 @@ export default function WargaClient({
                     <p className="text-xs text-slate-600">
                       Scan QRIS di atas dengan M-Banking / E-Wallet Anda.
                     </p>
+                    <button
+                      type="button"
+                      disabled={syncingTopupId === activeQris.id}
+                      onClick={() => handleSyncTopupStatus(activeQris.id)}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${
+                          syncingTopupId === activeQris.id ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span>
+                        {syncingTopupId === activeQris.id
+                          ? 'Memeriksa status...'
+                          : 'Cek Status Pembayaran'}
+                      </span>
+                    </button>
+                    {syncFeedback && (
+                      <p className="text-xs text-slate-600">{syncFeedback}</p>
+                    )}
                     {activeQris.mode === 'MOCK' && (
                       <button
                         type="button"

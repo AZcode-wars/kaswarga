@@ -2,19 +2,21 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/auth';
+import { getFirstZodError, loginSchema } from '@/lib/validation';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const phone = String(body.phone ?? '').trim();
-    const password = String(body.password ?? '');
+    const parsed = loginSchema.safeParse(body);
 
-    if (!phone || !password) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Nomor HP dan PIN/Password wajib diisi.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
+
+    const { phone, password } = parsed.data;
 
     const user = await prisma.user.findUnique({
       where: { phone },

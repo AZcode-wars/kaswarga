@@ -3,6 +3,13 @@ import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 
+import {
+  getFirstZodError,
+  isNotFoundError,
+  isUniqueConstraintError,
+  updateHouseSchema,
+} from '@/lib/validation';
+
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -15,22 +22,16 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await req.json();
-    const houseNumber = body.houseNumber ? String(body.houseNumber).trim() : undefined;
-    const ownerName = body.ownerName ? String(body.ownerName).trim() : undefined;
-    const dailyRate =
-      body.dailyRate !== undefined
-        ? Number.parseInt(String(body.dailyRate), 10)
-        : undefined;
+    const parsed = updateHouseSchema.safeParse(body);
 
-    if (
-      dailyRate !== undefined &&
-      (!Number.isInteger(dailyRate) || dailyRate <= 0 || dailyRate % 500 !== 0)
-    ) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Tarif harian harus bilangan bulat kelipatan Rp 500.' },
+        { error: getFirstZodError(parsed.error) },
         { status: 400 }
       );
     }
+
+    const { houseNumber, ownerName, dailyRate } = parsed.data;
 
     const house = await prisma.house.update({
       where: { id },
@@ -44,6 +45,18 @@ export async function PATCH(
     return NextResponse.json({ house });
   } catch (error) {
     console.error('Update house error:', error);
+    if (isNotFoundError(error)) {
+      return NextResponse.json(
+        { error: 'Rumah tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: 'Nomor rumah sudah digunakan.' },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: 'Gagal memperbarui data rumah.' },
       { status: 400 }
