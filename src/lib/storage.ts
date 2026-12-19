@@ -7,7 +7,6 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 
-const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const NEON_BUCKET = 'uploads';
 
 function isNeonStorageConfigured(): boolean {
@@ -18,6 +17,11 @@ function isNeonStorageConfigured(): boolean {
   );
 }
 
+function getKeyPrefix(): string {
+  const raw = (process.env.S3_KEY_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
+  return raw ? `${raw}/` : '';
+}
+
 function getS3Client(): S3Client {
   return new S3Client({
     forcePathStyle: true,
@@ -26,39 +30,73 @@ function getS3Client(): S3Client {
   });
 }
 
-function guessContentType(ext: string, fallback?: string): string {
-  if (fallback && fallback.startsWith('image/')) return fallback;
-  switch (ext) {
-    case '.png':
-      return 'image/png';
-    case '.webp':
-      return 'image/webp';
-    default:
-      return 'image/jpeg';
+function detectImageType(
+  buffer: Buffer
+): { ext: string; contentType: string } | null {
+  if (buffer.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: '.jpg', contentType: 'image/jpeg' };
   }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { ext: '.png', contentType: 'image/png' };
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: '.webp', contentType: 'image/webp' };
+  }
+
+  return null;
 }
 
 export async function saveReceiptFile(file: File): Promise<string> {
-  const originalExt = path.extname(file.name).toLowerCase();
-  const ext = ALLOWED_EXTENSIONS.has(originalExt) ? originalExt : '.jpg';
-  const filename = `receipt-${crypto.randomUUID()}${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
+  const detected = detectImageType(buffer);
+  if (!detected) {
+    throw new Error(
+      'Format file tidak valid. Hanya gambar JPG, PNG, atau WebP asli yang diizinkan.'
+    );
+  }
+
+  const filename = `receipt-${crypto.randomUUID()}${detected.ext}`;
 
   if (isNeonStorageConfigured()) {
-    const key = `receipts/${filename}`;
+    const key = `${getKeyPrefix()}receipts/${filename}`;
     const s3 = getS3Client();
     await s3.send(
       new PutObjectCommand({
         Bucket: NEON_BUCKET,
         Key: key,
         Body: buffer,
-        ContentType: guessContentType(ext, file.type),
+        ContentType: detected.contentType,
       })
     );
     return `/api/receipts/${key}`;
   }
 
-  // Fallback lokal jika S3/Neon Object Storage belum dikonfigurasi
+  // Tidak izinkan fallback ke folder publik di lingkungan server / Vercel
+  if (process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)) {
+    throw new Error(
+      'Penyimpanan objek (S3/Neon Object Storage) belum dikonfigurasi di server.'
+    );
+  }
+
   const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'receipts');
   await fs.mkdir(uploadDir, { recursive: true });
   await fs.writeFile(path.join(uploadDir, filename), buffer);

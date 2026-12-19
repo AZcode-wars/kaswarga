@@ -23,6 +23,7 @@ export async function GET() {
       phone: true,
       role: true,
       houseId: true,
+      isActive: true,
       createdAt: true,
       house: {
         select: { houseNumber: true },

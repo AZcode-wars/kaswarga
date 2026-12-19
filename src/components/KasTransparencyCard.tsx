@@ -42,6 +42,9 @@ export interface KasEntryItem {
   amount: number;
   description: string;
   receiptUrl: string | null;
+  isPublic?: boolean;
+  voidedAt?: string | null;
+  voidReason?: string | null;
   recordedByName: string;
   createdAt: string;
 }
@@ -49,9 +52,11 @@ export interface KasEntryItem {
 export default function KasTransparencyCard({
   summary,
   entries,
+  onTogglePublic,
 }: {
   summary: KasSummaryData;
   entries: KasEntryItem[];
+  onTogglePublic?: (id: string, nextVal: boolean) => void;
 }) {
   const [showLockInfo, setShowLockInfo] = useState(false);
 
@@ -202,6 +207,26 @@ export default function KasTransparencyCard({
                           <span>Lihat Foto Nota</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
+                      )}
+                      {onTogglePublic &&
+                        (e.type === 'OUT_EXPENSE' || e.type === 'PAYOUT_PG') &&
+                        !e.voidedAt && (
+                          <button
+                            type="button"
+                            onClick={() => onTogglePublic(e.id, !e.isPublic)}
+                            className={`mt-1 ml-2 inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                              e.isPublic
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                : 'border-slate-300 bg-slate-50 text-slate-600'
+                            }`}
+                          >
+                            {e.isPublic ? 'Tampil ke Warga' : 'Hanya Internal'}
+                          </button>
+                        )}
+                      {e.voidedAt && (
+                        <p className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                          Dibatalkan: {e.voidReason || 'Koreksi'}
+                        </p>
                       )}
                     </div>
                   </div>

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { getKasSummary } from '@/lib/ledger';
 import { saveReceiptFile } from '@/lib/storage';
+import { writeAuditLog } from '@/lib/audit';
 import { MAX_EXPENSE_AMOUNT } from '@/lib/validation';
 
 export async function POST(req: Request) {
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
     const amount = Number.parseInt(String(formData.get('amount') ?? 0), 10);
     const sourceBucketRaw = String(formData.get('sourceBucket') ?? '');
     const description = String(formData.get('description') ?? '').trim();
+    const isPublicRaw = String(formData.get('isPublic') ?? 'false').toLowerCase();
+    const isPublic = isPublicRaw === 'true' || isPublicRaw === '1' || isPublicRaw === 'on';
     const receiptFile = formData.get('receipt');
 
     if (
@@ -46,6 +49,22 @@ export async function POST(req: Request) {
       );
     }
 
+    // Validasi kecukupan saldo SEBELUM mengunggah file nota agar tidak meninggalkan file yatim
+    const preSummary = await getKasSummary(prisma);
+    const preAvailable =
+      sourceBucket === SourceBucket.DIGITAL_PG
+        ? preSummary.availableKas.withdrawableDigitalPg
+        : preSummary.availableKas.cashHand;
+
+    if (amount > preAvailable) {
+      return NextResponse.json(
+        {
+          error: `Saldo Kas Sah pada ${sourceBucket === SourceBucket.DIGITAL_PG ? 'Digital PG' : 'Cash Bendahara'} tidak cukup (tersedia Rp ${preAvailable.toLocaleString('id-ID')}).`,
+        },
+        { status: 400 }
+      );
+    }
+
     let receiptUrl: string | null = null;
     if (receiptFile instanceof File && receiptFile.size > 0) {
       if (receiptFile.size > 5 * 1024 * 1024) {
@@ -58,7 +77,6 @@ export async function POST(req: Request) {
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      // Advisory lock agar dua request pengeluaran/payout/scan paralel tidak menembus saldo tersedia
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(742001)`;
 
       const summary = await getKasSummary(tx);
@@ -81,8 +99,17 @@ export async function POST(req: Request) {
           amount,
           description,
           receiptUrl,
+          isPublic,
           recordedById: session.userId,
         },
+      });
+
+      await writeAuditLog(tx, {
+        actorId: session.userId,
+        action: 'CREATE_EXPENSE',
+        entityType: 'KAS_LEDGER',
+        entityId: entry.id,
+        details: { amount, sourceBucket, description, isPublic },
       });
 
       return { status: 201 as const, entry };
@@ -98,9 +125,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ entry: result.entry }, { status: 201 });
   } catch (error) {
     console.error('Expense error:', error);
-    return NextResponse.json(
-      { error: 'Gagal mencatat pengeluaran kas.' },
-      { status: 500 }
-    );
+    const message =
+      error instanceof Error && error.message.includes('Format file tidak valid')
+        ? error.message
+        : 'Gagal mencatat pengeluaran kas.';
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -3,6 +3,9 @@ import bcrypt from 'bcryptjs';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { isVercelProduction } from '@/lib/payment-gateway';
+import { writeAuditLog } from '@/lib/audit';
+import { isNotFoundError } from '@/lib/validation';
 
 export async function POST(
   req: Request,
@@ -23,7 +26,7 @@ export async function POST(
       // Allow empty body -> reset to default 123456
     }
 
-    if (newPin.length < 6) {
+    if (newPin.length < 6 || newPin.length > 64) {
       return NextResponse.json(
         { error: 'PIN reset minimal 6 karakter.' },
         { status: 400 }
@@ -33,8 +36,20 @@ export async function POST(
     const passwordHash = await bcrypt.hash(newPin, 10);
     const updated = await prisma.user.update({
       where: { id },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+        mustChangePin: isVercelProduction(),
+      },
       select: { id: true, name: true, phone: true },
+    });
+
+    await writeAuditLog(prisma, {
+      actorId: session.userId,
+      action: 'RESET_PIN',
+      entityType: 'USER',
+      entityId: updated.id,
+      details: { targetName: updated.name },
     });
 
     return NextResponse.json({
@@ -44,6 +59,12 @@ export async function POST(
     });
   } catch (error) {
     console.error('Reset PIN error:', error);
+    if (isNotFoundError(error)) {
+      return NextResponse.json(
+        { error: 'Pengguna tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
     return NextResponse.json(
       { error: 'Gagal mereset PIN pengguna.' },
       { status: 400 }

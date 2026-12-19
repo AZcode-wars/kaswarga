@@ -1,13 +1,28 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/auth';
+import { isVercelProduction } from '@/lib/payment-gateway';
 import {
   getFirstZodError,
   isUniqueConstraintError,
   setupSchema,
 } from '@/lib/validation';
+
+function checkSetupToken(req: Request, bodyToken?: string): boolean {
+  const configured = (process.env.SETUP_TOKEN || '').trim();
+  if (!configured) {
+    return !isVercelProduction();
+  }
+  const provided =
+    (req.headers.get('x-setup-token') || bodyToken || '').trim();
+  const a = Buffer.from(configured, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 export async function GET() {
   const bendaharaCount = await prisma.user.count({
@@ -19,8 +34,14 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const parsed = setupSchema.safeParse(body);
+    if (!checkSetupToken(req, typeof body.setupToken === 'string' ? body.setupToken : undefined)) {
+      return NextResponse.json(
+        { error: 'SETUP_TOKEN tidak valid atau belum dikonfigurasi.' },
+        { status: 403 }
+      );
+    }
 
+    const parsed = setupSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: getFirstZodError(parsed.error) },
@@ -32,6 +53,8 @@ export async function POST(req: Request) {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const created = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(742002)`;
+
       const existingCount = await tx.user.count({
         where: { role: UserRole.BENDAHARA },
       });
@@ -46,6 +69,7 @@ export async function POST(req: Request) {
           phone,
           passwordHash,
           role: UserRole.BENDAHARA,
+          tokenVersion: 0,
         },
       });
     });
@@ -63,6 +87,7 @@ export async function POST(req: Request) {
       phone: created.phone,
       role: created.role,
       houseId: created.houseId,
+      tokenVersion: created.tokenVersion,
     });
 
     const response = NextResponse.json(

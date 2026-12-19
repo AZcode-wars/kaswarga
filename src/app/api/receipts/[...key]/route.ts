@@ -14,7 +14,11 @@ export async function GET(
   const { key: keySegments } = await params;
   const key = keySegments.join('/');
 
-  if (!key || key.includes('..') || !key.startsWith('receipts/')) {
+  if (
+    !key ||
+    key.includes('..') ||
+    !(key.startsWith('receipts/') || key.includes('/receipts/'))
+  ) {
     return NextResponse.json({ error: 'Invalid key' }, { status: 400 });
   }
 
@@ -28,6 +32,7 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type': object.contentType,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=3600',
       },
     });

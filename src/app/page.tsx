@@ -13,9 +13,6 @@ async function HomeRedirect(): Promise<never> {
   if (session.role === UserRole.BENDAHARA) {
     redirect('/bendahara');
   }
-  if (session.role === UserRole.RONDA) {
-    redirect('/ronda');
-  }
   redirect('/warga');
 }
 

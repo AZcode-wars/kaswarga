@@ -9,6 +9,7 @@ import {
   isUniqueConstraintError,
   updateHouseSchema,
 } from '@/lib/validation';
+import { writeAuditLog } from '@/lib/audit';
 
 export async function PATCH(
   req: Request,
@@ -31,7 +32,7 @@ export async function PATCH(
       );
     }
 
-    const { houseNumber, ownerName, dailyRate } = parsed.data;
+    const { houseNumber, ownerName, dailyRate, isActive } = parsed.data;
 
     const house = await prisma.house.update({
       where: { id },
@@ -39,7 +40,16 @@ export async function PATCH(
         ...(houseNumber ? { houseNumber } : {}),
         ...(ownerName ? { ownerName } : {}),
         ...(dailyRate !== undefined ? { dailyRate } : {}),
+        ...(isActive !== undefined ? { isActive } : {}),
       },
+    });
+
+    await writeAuditLog(prisma, {
+      actorId: session.userId,
+      action: isActive === false ? 'ARCHIVE_HOUSE' : 'UPDATE_HOUSE',
+      entityType: 'HOUSE',
+      entityId: house.id,
+      details: { houseNumber, ownerName, dailyRate, isActive },
     });
 
     return NextResponse.json({ house });

@@ -119,13 +119,16 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseFile, setExpenseFile] = useState<File | null>(null);
+  const [expenseIsPublic, setExpenseIsPublic] = useState(false);
   const [expenseUploadStatus, setExpenseUploadStatus] =
     useState<UploadStatus>('idle');
+  const [kasPage, setKasPage] = useState(1);
+  const [kasTotalPages, setKasTotalPages] = useState(1);
 
   // Manajemen Akun Pengguna
   const [newUserName, setNewUserName] = useState('');
   const [newUserPhone, setNewUserPhone] = useState('');
-  const [newUserRole, setNewUserRole] = useState<'WARGA' | 'RONDA' | 'BENDAHARA'>('WARGA');
+  const [newUserRole, setNewUserRole] = useState<'WARGA' | 'BENDAHARA'>('WARGA');
   const [newUserHouseId, setNewUserHouseId] = useState('');
   const [newUserPin, setNewUserPin] = useState('123456');
   const [resetPinTarget, setResetPinTarget] = useState<{
@@ -141,6 +144,9 @@ export default function BendaharaClient({ userName }: { userName: string }) {
       if (res.ok) {
         const data = await res.json();
         setHouses(data.houses);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Gagal memuat daftar rumah.');
       }
     } finally {
       setLoadingHouses(false);
@@ -163,16 +169,21 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     }
   }
 
-  async function loadKas() {
+  async function loadKas(page = kasPage) {
     try {
       const [kasRes, payoutRes] = await Promise.all([
-        fetch('/api/kas/summary'),
+        fetch(`/api/kas/summary?view=full&page=${page}&limit=30`),
         fetch('/api/kas/payout'),
       ]);
       if (kasRes.ok) {
         const data = await kasRes.json();
         setKasSummary(data.summary);
         setKasEntries(data.entries);
+        setKasPage(data.pagination?.page ?? page);
+        setKasTotalPages(data.pagination?.totalPages ?? 1);
+      } else {
+        const data = await kasRes.json().catch(() => ({}));
+        setError(data.error || 'Gagal memuat buku kas.');
       }
       if (payoutRes.ok) {
         const data = await payoutRes.json();
@@ -181,6 +192,21 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     } finally {
       setLoadingKas(false);
     }
+  }
+
+  async function handleToggleLedgerPublic(id: string, isPublic: boolean) {
+    setError('');
+    const res = await fetch(`/api/kas/${id}/visibility`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isPublic }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Gagal mengubah visibilitas catatan kas.');
+      return;
+    }
+    await loadKas(kasPage);
   }
 
   useEffect(() => {
@@ -296,6 +322,9 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     const res = await fetch(`/api/schedules?id=${id}`, { method: 'DELETE' });
     if (res.ok) {
       await loadSchedules();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Gagal menghapus jadwal ronda.');
     }
   }
 
@@ -377,6 +406,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     formData.append('sourceBucket', expenseSource);
     formData.append('amount', expenseAmount);
     formData.append('description', expenseDesc);
+    formData.append('isPublic', String(expenseIsPublic));
     if (expenseFile) {
       formData.append('receipt', expenseFile);
     }
@@ -1176,7 +1206,42 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 </div>
               ) : (
                 kasSummary && (
-                  <KasTransparencyCard summary={kasSummary} entries={kasEntries} />
+                  <div className="space-y-3">
+                    <KasTransparencyCard
+                      summary={kasSummary}
+                      entries={kasEntries}
+                      onTogglePublic={handleToggleLedgerPublic}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={kasPage <= 1}
+                          onClick={() => loadKas(kasPage - 1)}
+                          className="rounded-lg border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          Sebelumnya
+                        </button>
+                        <span className="text-slate-600 tabular-nums">
+                          Hal. {kasPage} / {kasTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={kasPage >= kasTotalPages}
+                          onClick={() => loadKas(kasPage + 1)}
+                          className="rounded-lg border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          Berikutnya
+                        </button>
+                      </div>
+                      <a
+                        href="/api/kas/summary?format=csv"
+                        className="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
+                      >
+                        Unduh CSV
+                      </a>
+                    </div>
+                  </div>
                 )
               )}
             </div>
@@ -1510,6 +1575,18 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 status={expenseUploadStatus}
                 onFileChange={setExpenseFile}
               />
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={expenseIsPublic}
+                  onChange={(e) => setExpenseIsPublic(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>
+                  Tampilkan pengeluaran ini di laporan warga (centang untuk
+                  pengeluaran besar)
+                </span>
+              </label>
               <button
                 type="submit"
                 disabled={
@@ -1575,14 +1652,11 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 <select
                   value={newUserRole}
                   onChange={(e) =>
-                    setNewUserRole(
-                      e.target.value as 'WARGA' | 'RONDA' | 'BENDAHARA'
-                    )
+                    setNewUserRole(e.target.value as 'WARGA' | 'BENDAHARA')
                   }
                   className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
-                  <option value="WARGA">Warga (Terhubung ke Rumah)</option>
-                  <option value="RONDA">Petugas Ronda Khusus</option>
+                  <option value="WARGA">Warga (ikut jadwal ronda)</option>
                   <option value="BENDAHARA">Bendahara / Admin RT</option>
                 </select>
               </div>

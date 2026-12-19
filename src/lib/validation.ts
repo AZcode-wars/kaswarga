@@ -133,6 +133,7 @@ export const updateHouseSchema = z.object({
   houseNumber: z.string().trim().min(1).max(30).optional(),
   ownerName: z.string().trim().min(1).max(100).optional(),
   dailyRate: dailyRateSchema.shape.dailyRate.optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const createUserSchema = z
@@ -147,7 +148,7 @@ export const createUserSchema = z
       .string()
       .trim()
       .transform((val) => val.toUpperCase())
-      .pipe(z.enum(['WARGA', 'RONDA', 'BENDAHARA'], { error: 'Role tidak valid.' })),
+      .pipe(z.enum(['WARGA', 'BENDAHARA'], { error: 'Role tidak valid.' })),
     houseId: z
       .string()
       .trim()
@@ -167,6 +168,36 @@ export const createUserSchema = z
     message: 'Akun Warga wajib dihubungkan ke Rumah.',
     path: ['houseId'],
   });
+
+export const updateUserSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: phoneSchema.optional(),
+  role: z
+    .string()
+    .trim()
+    .transform((val) => val.toUpperCase())
+    .pipe(z.enum(['WARGA', 'BENDAHARA']))
+    .optional(),
+  houseId: z.string().trim().nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const patrolHoursSchema = z.object({
+  startHour: intAmountField(
+    z.number({ error: 'Jam mulai tidak valid.' }).int().min(0).max(23)
+  ),
+  endHour: intAmountField(
+    z.number({ error: 'Jam selesai tidak valid.' }).int().min(0).max(23)
+  ),
+});
+
+export const voidReasonSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Alasan pembatalan minimal 3 karakter.')
+    .max(MAX_TEXT_LENGTH, `Alasan maksimal ${MAX_TEXT_LENGTH} karakter.`),
+});
 
 export const loginSchema = z.object({
   phone: phoneSchema,

@@ -33,15 +33,15 @@ async function main() {
     },
   });
 
-  // 3. Akun Petugas Ronda
+  // 3. Akun Warga Tambahan (contoh petugas ronda terjadwal — tidak ada role RONDA khusus)
   await prisma.user.upsert({
     where: { phone: '082222222222' },
     update: {},
     create: {
-      name: 'Pak Slamet (Ronda)',
+      name: 'Pak Slamet (Warga)',
       phone: '082222222222',
       passwordHash: defaultPasswordHash,
-      role: UserRole.RONDA,
+      role: UserRole.WARGA,
     },
   });
 

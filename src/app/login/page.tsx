@@ -42,8 +42,6 @@ export default function LoginPage() {
 
       if (data.user.role === 'BENDAHARA') {
         router.push('/bendahara');
-      } else if (data.user.role === 'RONDA') {
-        router.push('/ronda');
       } else {
         router.push('/warga');
       }
@@ -171,7 +169,6 @@ export default function LoginPage() {
             </summary>
             <div className="mt-2 space-y-1 font-mono text-[11px] text-slate-700">
               <p>Bendahara : 081111111111</p>
-              <p>Ronda     : 082222222222</p>
               <p>Warga A-01: 081200000001</p>
             </div>
           </details>
