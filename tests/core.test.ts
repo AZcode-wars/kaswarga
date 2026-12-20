@@ -23,6 +23,10 @@ import {
   updateHouseSchema,
 } from '../src/lib/validation';
 import { isStagingPatrolTestMode, isWeakPin } from '../src/lib/auth';
+import {
+  isHouseLowBalance,
+  shouldSendLowBalanceNotif,
+} from '../src/lib/push';
 
 function isWithinPatrolWindow(hour: number, startHour: number, endHour: number): boolean {
   if (startHour === endHour) return true;
@@ -214,4 +218,21 @@ test('auth: staging patrol bypass is always false in production', () => {
     if (prevFlag === undefined) delete process.env.STAGING_BYPASS_PATROL;
     else process.env.STAGING_BYPASS_PATROL = prevFlag;
   }
+});
+
+test('push: low balance threshold (< 3x dailyRate) and 24h throttle', () => {
+  const now = new Date('2026-12-20T05:00:00.000Z');
+  assert.equal(isHouseLowBalance(2999, 1000), true);
+  assert.equal(isHouseLowBalance(0, 1000), true);
+  assert.equal(isHouseLowBalance(3000, 1000), false);
+  assert.equal(isHouseLowBalance(5000, 1000), false);
+
+  assert.equal(shouldSendLowBalanceNotif(2000, 1000, null, now), true);
+  assert.equal(shouldSendLowBalanceNotif(3000, 1000, null, now), false);
+
+  const recent = new Date(now.getTime() - 2 * 60 * 60 * 1000); // 2h ago
+  assert.equal(shouldSendLowBalanceNotif(2000, 1000, recent, now), false);
+
+  const stale = new Date(now.getTime() - 25 * 60 * 60 * 1000); // 25h ago
+  assert.equal(shouldSendLowBalanceNotif(2000, 1000, stale, now), true);
 });

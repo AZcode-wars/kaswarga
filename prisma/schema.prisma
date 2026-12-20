@@ -61,6 +61,7 @@ model User {
   recordedLedgers   KasLedger[]        @relation("LedgerRecordedBy")
   payoutRequests    PayoutRequest[]    @relation("PayoutRequestedBy")
   auditLogs         AuditLog[]         @relation("AuditActor")
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
 }
@@ -73,9 +74,10 @@ model House {
   activeBalance Int      @default(0) @map("active_balance")
   pgBalance     Int      @default(0) @map("pg_balance")
   cashBalance   Int      @default(0) @map("cash_balance")
-  dailyRate     Int      @default(1000) @map("daily_rate")
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at")
+  dailyRate             Int       @default(1000) @map("daily_rate")
+  isActive              Boolean   @default(true) @map("is_active")
+  lastLowBalanceNotifAt DateTime? @map("last_low_balance_notif_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   users             User[]
@@ -236,4 +238,20 @@ model PatrolSchedule {
 
   @@unique([dayOfWeek, userId])
   @@map("patrol_schedules")
+}
+
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?   @map("user_agent")
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }

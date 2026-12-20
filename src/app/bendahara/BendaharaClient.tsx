@@ -26,6 +26,9 @@ import KasTransparencyCard, {
   KasSummaryData,
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
+import PushNotificationCard, {
+  unsubscribeCurrentDevicePush,
+} from '@/components/PushNotificationCard';
 import ReceiptDropzone, { UploadStatus } from '@/components/ReceiptDropzone';
 import QrStickerCard from '@/components/QrStickerCard';
 import CurrencyInput from '@/components/CurrencyInput';
@@ -520,6 +523,7 @@ export default function BendaharaClient({
   }, []);
 
   async function handleLogout() {
+    await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
     router.refresh();
@@ -2323,7 +2327,10 @@ export default function BendaharaClient({
               </button>
             </form>
 
-            <ChangePinCard />
+            <div className="space-y-4">
+              <PushNotificationCard />
+              <ChangePinCard />
+            </div>
 
             {/* Daftar Semua Akun Pengguna */}
             <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-2">

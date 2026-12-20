@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { TopupChannel, TopupStatus, UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { isHouseLowBalance, sendPushToHouse } from '@/lib/push';
 import {
   cashTopupSchema,
   getFirstZodError,
@@ -54,6 +55,13 @@ export async function POST(req: Request) {
         },
       });
 
+      if (!isHouseLowBalance(updatedHouse.activeBalance, updatedHouse.dailyRate)) {
+        await tx.house.update({
+          where: { id: houseId },
+          data: { lastLowBalanceNotifAt: null },
+        });
+      }
+
       const transaction = await tx.topupTransaction.create({
         data: {
           houseId,
@@ -71,6 +79,19 @@ export async function POST(req: Request) {
       });
 
       return { house: updatedHouse, transaction };
+    });
+
+    after(async () => {
+      try {
+        await sendPushToHouse(result.house.id, {
+          title: `Setoran Tunai ${result.house.houseNumber} Berhasil`,
+          body: `Saldo bertambah Rp ${amount.toLocaleString('id-ID')}. Saldo aktif: Rp ${result.house.activeBalance.toLocaleString('id-ID')}.`,
+          url: '/warga',
+          tag: `topup-${result.transaction.id}`,
+        });
+      } catch (err) {
+        console.error('Push notification error (cash topup):', err);
+      }
     });
 
     return NextResponse.json(result, { status: 201 });

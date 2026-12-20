@@ -23,6 +23,9 @@ import KasTransparencyCard, {
   KasSummaryData,
 } from '@/components/KasTransparencyCard';
 import ChangePinCard from '@/components/ChangePinCard';
+import PushNotificationCard, {
+  unsubscribeCurrentDevicePush,
+} from '@/components/PushNotificationCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -274,6 +277,7 @@ export default function WargaClient({
   }
 
   async function handleLogout() {
+    await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
     router.refresh();
@@ -562,7 +566,8 @@ export default function WargaClient({
               )}
             </section>
 
-            <ChangePinCard />
+            <PushNotificationCard />
+          <ChangePinCard />
           </>
         )}
 

@@ -5,6 +5,11 @@
       "schedule": "*/15 * * * *",
       "path": "/api/cron/reconcile-topups",
       "requestMethod": "POST"
+    },
+    "patrol-reminder": {
+      "schedule": "0 12 * * *",
+      "path": "/api/cron/patrol-reminder",
+      "requestMethod": "POST"
     }
   }
 }

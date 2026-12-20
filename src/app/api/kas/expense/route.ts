@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { LedgerType, SourceBucket, UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { getKasSummary } from '@/lib/ledger';
 import { saveReceiptFile } from '@/lib/storage';
 import { writeAuditLog } from '@/lib/audit';
+import { sendPushToAllActiveUsers } from '@/lib/push';
 import { MAX_EXPENSE_AMOUNT } from '@/lib/validation';
 
 export async function POST(req: Request) {
@@ -120,6 +121,21 @@ export async function POST(req: Request) {
         { error: result.error },
         { status: result.status }
       );
+    }
+
+    if (result.entry.isPublic) {
+      after(async () => {
+        try {
+          await sendPushToAllActiveUsers({
+            title: 'Laporan Kas RT Baru',
+            body: `${description} — Rp ${amount.toLocaleString('id-ID')}.`,
+            url: '/warga',
+            tag: `kas-public-${result.entry.id}`,
+          });
+        } catch (err) {
+          console.error('Push notification error (expense):', err);
+        }
+      });
     }
 
     return NextResponse.json({ entry: result.entry }, { status: 201 });

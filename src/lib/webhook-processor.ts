@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import {
   LedgerType,
   SourceBucket,
@@ -10,6 +11,7 @@ import {
   verifyMidtransSignature,
   verifyMockWebhookSignature,
 } from './payment-gateway';
+import { isHouseLowBalance, sendPushToHouse } from './push';
 
 export interface WebhookProcessResult {
   httpStatus: number;
@@ -71,7 +73,17 @@ export async function applyTopupStatusTransition(params: {
 }): Promise<WebhookProcessResult> {
   const { lookupById, lookupByPgRef, expectedGrossAmount, targetStatus } = params;
 
-  return prisma.$transaction(async (tx) => {
+  const paidNotifyRef: {
+    value: {
+      houseId: string;
+      houseNumber: string;
+      amount: number;
+      activeBalance: number;
+      trxId: string;
+    } | null;
+  } = { value: null };
+
+  const result = await prisma.$transaction(async (tx) => {
     const trx = lookupById
       ? await tx.topupTransaction.findUnique({ where: { id: lookupById } })
       : await tx.topupTransaction.findUnique({
@@ -135,6 +147,13 @@ export async function applyTopupStatusTransition(params: {
         },
       });
 
+      if (!isHouseLowBalance(house.activeBalance, house.dailyRate)) {
+        await tx.house.update({
+          where: { id: trx.houseId },
+          data: { lastLowBalanceNotifAt: null },
+        });
+      }
+
       // Catat biaya MDR PG (ditanggung RT dari bucket DIGITAL_PG) jika > 0
       if (isQrisPg && trx.pgFee > 0) {
         await tx.kasLedger.create({
@@ -147,6 +166,14 @@ export async function applyTopupStatusTransition(params: {
           },
         });
       }
+
+      paidNotifyRef.value = {
+        houseId: trx.houseId,
+        houseNumber: house.houseNumber,
+        amount: trx.amount,
+        activeBalance: house.activeBalance,
+        trxId: trx.id,
+      };
 
       return {
         httpStatus: 200,
@@ -177,6 +204,24 @@ export async function applyTopupStatusTransition(params: {
       body: { success: true, status: trx.status },
     };
   });
+
+  const info = paidNotifyRef.value;
+  if (info) {
+    after(async () => {
+      try {
+        await sendPushToHouse(info.houseId, {
+          title: `Top-Up QRIS ${info.houseNumber} Berhasil`,
+          body: `Saldo bertambah Rp ${info.amount.toLocaleString('id-ID')}. Saldo aktif: Rp ${info.activeBalance.toLocaleString('id-ID')}.`,
+          url: '/warga',
+          tag: `topup-${info.trxId}`,
+        });
+      } catch (err) {
+        console.error('Push notification error (topup paid):', err);
+      }
+    });
+  }
+
+  return result;
 }
 
 export async function processPaymentWebhook(

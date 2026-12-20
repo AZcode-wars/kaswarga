@@ -22,6 +22,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { unsubscribeCurrentDevicePush } from '@/components/PushNotificationCard';
 
 const OFFLINE_QUEUE_KEY = 'kaswarga_patrol_offline_queue_v1';
 const STATUS_CACHE_KEY = 'kaswarga_patrol_status_cache_v1';
@@ -497,6 +498,7 @@ export default function RondaClient({
 
   async function handleLogout() {
     await stopCamera();
+    await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
     router.refresh();

@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
-import { UserRole } from '@/generated/prisma';
+import { after, NextResponse } from 'next/server';
+import { LedgerType, UserRole } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { writeAuditLog } from '@/lib/audit';
+import { sendPushToAllActiveUsers } from '@/lib/push';
 import { isNotFoundError } from '@/lib/validation';
 
 export async function PATCH(
@@ -19,6 +20,18 @@ export async function PATCH(
     const body = await req.json();
     const isPublic = Boolean(body.isPublic);
 
+    const existing = await prisma.kasLedger.findUnique({
+      where: { id },
+      select: { id: true, type: true, isPublic: true, voidedAt: true },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: 'Catatan kas tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
+
     const updated = await prisma.kasLedger.update({
       where: { id },
       data: { isPublic },
@@ -31,6 +44,26 @@ export async function PATCH(
       entityId: id,
       details: { isPublic },
     });
+
+    if (
+      updated.type === LedgerType.OUT_EXPENSE &&
+      !existing.isPublic &&
+      isPublic &&
+      !updated.voidedAt
+    ) {
+      after(async () => {
+        try {
+          await sendPushToAllActiveUsers({
+            title: 'Laporan Kas RT Baru',
+            body: `${updated.description} — Rp ${updated.amount.toLocaleString('id-ID')}.`,
+            url: '/warga',
+            tag: `kas-public-${updated.id}`,
+          });
+        } catch (err) {
+          console.error('Push notification error (visibility):', err);
+        }
+      });
+    }
 
     return NextResponse.json({ entry: updated });
   } catch (error) {

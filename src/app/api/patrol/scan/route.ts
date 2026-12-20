@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import {
   LedgerType,
   SourceBucket,
@@ -15,6 +15,10 @@ import {
   getWibTimeString,
   resolveOfflineScanTime,
 } from '@/lib/patrol-date';
+import {
+  sendPushToHouse,
+  shouldSendLowBalanceNotif,
+} from '@/lib/push';
 import { isUniqueConstraintError } from '@/lib/validation';
 import { isWithinPatrolWindow } from '../status/route';
 
@@ -200,12 +204,29 @@ export async function POST(req: Request) {
         });
       }
 
+      const remainingBalance = house.activeBalance - deductAmount;
+      const shouldNotifyLowBalance = shouldSendLowBalanceNotif(
+        remainingBalance,
+        house.dailyRate,
+        house.lastLowBalanceNotifAt
+      );
+
+      if (shouldNotifyLowBalance) {
+        await tx.house.update({
+          where: { id: house.id },
+          data: { lastLowBalanceNotifAt: new Date() },
+        });
+      }
+
       return {
         status: 201 as const,
+        houseId: house.id,
         houseNumber: house.houseNumber,
         ownerName: house.ownerName,
         amountCollected: deductAmount,
-        remainingBalance: house.activeBalance - deductAmount,
+        remainingBalance,
+        dailyRate: house.dailyRate,
+        shouldNotifyLowBalance,
         patrolLog,
       };
     });
@@ -216,6 +237,32 @@ export async function POST(req: Request) {
         { status: result.status }
       );
     }
+
+    after(async () => {
+      try {
+        const noteSuffix = notes ? ` • Catatan: ${notes}` : '';
+        await sendPushToHouse(result.houseId, {
+          title: `Rumah ${result.houseNumber} Telah Dipindai`,
+          body:
+            result.amountCollected > 0
+              ? `Jimpitan Rp ${result.amountCollected.toLocaleString('id-ID')} tercatat.${noteSuffix}`
+              : `Kehadiran ronda tercatat (saldo Rp 0).${noteSuffix}`,
+          url: '/warga',
+          tag: `patrol-scan-${result.patrolLog.id}`,
+        });
+
+        if (result.shouldNotifyLowBalance) {
+          await sendPushToHouse(result.houseId, {
+            title: `Saldo Jimpitan ${result.houseNumber} Hampir Habis`,
+            body: `Sisa saldo Rp ${result.remainingBalance.toLocaleString('id-ID')} (di bawah 3× tarif Rp ${result.dailyRate.toLocaleString('id-ID')}). Segera top-up via QRIS.`,
+            url: '/warga',
+            tag: `low-balance-${result.houseId}`,
+          });
+        }
+      } catch (err) {
+        console.error('Push notification error (patrol scan):', err);
+      }
+    });
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
