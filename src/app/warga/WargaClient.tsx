@@ -14,6 +14,7 @@ import {
   LogOut,
   QrCode,
   RefreshCw,
+  Settings,
   ShieldAlert,
   SlidersHorizontal,
   Wallet,
@@ -71,7 +72,7 @@ interface WargaClientProps {
   topupHistory: TopupHistoryItem[];
 }
 
-type WargaTab = 'home' | 'topup' | 'kas';
+type WargaTab = 'home' | 'topup' | 'kas' | 'settings';
 
 export default function WargaClient({
   userName,
@@ -565,9 +566,6 @@ export default function WargaClient({
                 </div>
               )}
             </section>
-
-            <PushNotificationCard />
-          <ChangePinCard />
           </>
         )}
 
@@ -769,6 +767,15 @@ export default function WargaClient({
             )}
           </section>
         )}
+
+        {/* TAB 4: PENGATURAN */}
+        {tab === 'settings' && (
+          <section className="space-y-4">
+            <h2 className="text-base font-bold text-slate-950">Pengaturan</h2>
+            <PushNotificationCard />
+            <ChangePinCard />
+          </section>
+        )}
       </main>
 
       {/* Toast Sukses */}
@@ -777,7 +784,7 @@ export default function WargaClient({
       {/* Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi Warga"
-        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-3 border-t border-slate-200 bg-white px-2 py-1.5"
+        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-4 border-t border-slate-200 bg-white px-2 py-1.5"
       >
         <button
           type="button"
@@ -814,6 +821,18 @@ export default function WargaClient({
         >
           <BookOpen className="h-4 w-4" />
           <span>Kas RT</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('settings')}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
+            tab === 'settings'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Settings className="h-4 w-4" />
+          <span>Pengaturan</span>
         </button>
       </nav>
     </div>
