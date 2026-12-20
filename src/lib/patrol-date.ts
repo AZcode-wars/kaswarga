@@ -1,13 +1,13 @@
 /**
  * Menghitung tanggal siklus malam ronda (patrol_date) dalam zona waktu WIB (UTC+7).
- * Jika jam WIB < 12 (misal 00:00 - 04:00 dini hari), siklus ronda dihitung sebagai tanggal kemarin.
+ * Jika jam WIB < 6 (00:00 - 05:59 dini hari), siklus ronda dihitung sebagai tanggal kemarin.
  */
 export function getPatrolDateWIB(now = new Date()): Date {
   const wibOffsetMs = 7 * 60 * 60 * 1000;
   const wibTime = new Date(now.getTime() + wibOffsetMs);
   const wibHour = wibTime.getUTCHours();
 
-  if (wibHour < 12) {
+  if (wibHour < 6) {
     wibTime.setUTCDate(wibTime.getUTCDate() - 1);
   }
 

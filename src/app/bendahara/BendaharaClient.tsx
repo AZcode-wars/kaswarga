@@ -1411,7 +1411,7 @@ export default function BendaharaClient({
                 </h2>
                 <p className="text-xs text-slate-600">
                   Akses Mode Ronda terbuka otomatis setiap minggu pada hari
-                  piket warga (hingga pukul 04:00 WIB dini hari berikutnya).
+                  piket warga (hingga pukul {String(patrolEndHour).padStart(2, '0')}:00 WIB dini hari berikutnya).
                 </p>
               </div>
               <div>
@@ -2198,12 +2198,14 @@ export default function BendaharaClient({
               onSubmit={handleCreateUser}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
-              <div className="flex items-center gap-2">
-                <UserPlus className="h-4 w-4 text-slate-700" />
-                <h2 className="text-sm font-bold text-slate-950">
-                  Buat Akun Pengguna Baru
-                </h2>
-                <p className="text-[11px] text-slate-500">
+              <div>
+                <div className="flex items-center gap-2">
+                  <UserPlus className="h-4 w-4 shrink-0 text-slate-700" />
+                  <h2 className="text-sm font-bold text-slate-950">
+                    Buat Akun Pengguna Baru
+                  </h2>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
                   Satu rumah boleh memiliki beberapa akun anggota keluarga agar
                   bisa saling bantu top-up dan memantau saldo.
                 </p>

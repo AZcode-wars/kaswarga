@@ -6,6 +6,7 @@ import {
   formatPatrolWindowWib,
   formatWibDateTime,
   getPatrolDateWIB,
+  getPatrolDayOfWeekWIB,
   getWibHour,
 } from '../src/lib/patrol-date';
 import {
@@ -35,6 +36,24 @@ test('patrol-date: cycles overnight correctly in WIB', () => {
   const diniHari = new Date('2026-12-19T19:00:00.000Z');
   assert.equal(getWibHour(diniHari), 2);
   assert.equal(formatDateISO(getPatrolDateWIB(diniHari)), '2026-12-19');
+
+  // 2026-12-20 05:59 WIB == 2026-12-19 22:59 UTC -> still 2026-12-19 (Sabtu = 6)
+  const sebelumCutoff = new Date('2026-12-19T22:59:00.000Z');
+  assert.equal(getWibHour(sebelumCutoff), 5);
+  assert.equal(formatDateISO(getPatrolDateWIB(sebelumCutoff)), '2026-12-19');
+  assert.equal(getPatrolDayOfWeekWIB(sebelumCutoff), 6);
+
+  // 2026-12-20 06:00 WIB == 2026-12-19 23:00 UTC -> switches to 2026-12-20 (Ahad = 0)
+  const pasCutoff = new Date('2026-12-19T23:00:00.000Z');
+  assert.equal(getWibHour(pasCutoff), 6);
+  assert.equal(formatDateISO(getPatrolDateWIB(pasCutoff)), '2026-12-20');
+  assert.equal(getPatrolDayOfWeekWIB(pasCutoff), 0);
+
+  // 2026-12-20 09:28 WIB == 2026-12-20 02:28 UTC -> Sunday morning is 2026-12-20 (Ahad = 0)
+  const pagiAhad = new Date('2026-12-20T02:28:00.000Z');
+  assert.equal(getWibHour(pagiAhad), 9);
+  assert.equal(formatDateISO(getPatrolDateWIB(pagiAhad)), '2026-12-20');
+  assert.equal(getPatrolDayOfWeekWIB(pagiAhad), 0);
 
   // 2026-12-20 22:30 WIB == 2026-12-20 15:30 UTC -> patrol date is 2026-12-20
   const malam = new Date('2026-12-20T15:30:00.000Z');
