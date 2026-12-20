@@ -173,6 +173,15 @@ export default function LoginPage() {
             </div>
           </details>
         )}
+        <div className="mt-5 flex justify-center gap-3 text-[11px] text-slate-500">
+          <Link href="/privacy" className="hover:text-slate-800 hover:underline">
+            Kebijakan Privasi
+          </Link>
+          <span>•</span>
+          <Link href="/terms" className="hover:text-slate-800 hover:underline">
+            Syarat & Ketentuan
+          </Link>
+        </div>
       </div>
     </main>
   );

@@ -25,6 +25,7 @@ import ChangePinCard from '@/components/ChangePinCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatWibDateTime } from '@/lib/patrol-date';
 
 interface PatrolHistoryItem {
   id: string;
@@ -430,7 +431,7 @@ export default function WargaClient({
                             {log.patrolDate.slice(0, 10)} • {log.patrolUserName}
                           </p>
                           <p className="text-slate-500">
-                            {new Date(log.scannedAt).toLocaleString('id-ID')}
+                            {formatWibDateTime(log.scannedAt)} WIB
                             {log.notes ? ` • "${log.notes}"` : ''}
                           </p>
                         </div>
@@ -485,7 +486,7 @@ export default function WargaClient({
                                   : 'Tunai Bendahara'}
                               </p>
                               <p className="text-slate-500">
-                                {new Date(t.createdAt).toLocaleString('id-ID')}{' '}
+                                {formatWibDateTime(t.createdAt)} WIB{' '}
                                 •{' '}
                                 <span
                                   className={`font-semibold ${

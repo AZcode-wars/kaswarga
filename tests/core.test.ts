@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  formatDateISO,
+  formatPatrolWindowWib,
+  formatWibDateTime,
+  getPatrolDateWIB,
+  getWibHour,
+} from '../src/lib/patrol-date';
+import {
+  calculateQrisPgFee,
+  verifyMidtransSignature,
+} from '../src/lib/payment-gateway';
+import {
+  cashTopupSchema,
+  dailyRateSchema,
+  normalizePhone,
+  payoutCreateSchema,
+  qrisTopupSchema,
+  updateHouseSchema,
+} from '../src/lib/validation';
+import { isWeakPin } from '../src/lib/auth';
+
+function isWithinPatrolWindow(hour: number, startHour: number, endHour: number): boolean {
+  if (startHour === endHour) return true;
+  if (startHour > endHour) {
+    return hour >= startHour || hour < endHour;
+  }
+  return hour >= startHour && hour < endHour;
+}
+
+test('patrol-date: cycles overnight correctly in WIB', () => {
+  // 2026-12-20 02:00 WIB == 2026-12-19 19:00 UTC -> patrol date is 2026-12-19
+  const diniHari = new Date('2026-12-19T19:00:00.000Z');
+  assert.equal(getWibHour(diniHari), 2);
+  assert.equal(formatDateISO(getPatrolDateWIB(diniHari)), '2026-12-19');
+
+  // 2026-12-20 22:30 WIB == 2026-12-20 15:30 UTC -> patrol date is 2026-12-20
+  const malam = new Date('2026-12-20T15:30:00.000Z');
+  assert.equal(getWibHour(malam), 22);
+  assert.equal(formatDateISO(getPatrolDateWIB(malam)), '2026-12-20');
+
+  assert.equal(formatPatrolWindowWib(22, 4), '22.00 – 04.00 WIB');
+  assert.match(formatWibDateTime(malam), /22:30/);
+});
+
+test('isWithinPatrolWindow: overnight and daytime windows', () => {
+  assert.equal(isWithinPatrolWindow(22, 22, 4), true);
+  assert.equal(isWithinPatrolWindow(2, 22, 4), true);
+  assert.equal(isWithinPatrolWindow(4, 22, 4), false);
+  assert.equal(isWithinPatrolWindow(15, 22, 4), false);
+  assert.equal(isWithinPatrolWindow(10, 8, 12), true);
+  assert.equal(isWithinPatrolWindow(13, 8, 12), false);
+  assert.equal(isWithinPatrolWindow(13, 6, 6), true);
+});
+
+test('validation: phone normalization and bounds', () => {
+  assert.equal(normalizePhone('+62 812-3456-7890'), '081234567890');
+  assert.equal(normalizePhone('6281234567890'), '081234567890');
+  assert.equal(normalizePhone('081234567890'), '081234567890');
+
+  assert.equal(qrisTopupSchema.safeParse({ amount: '5000' }).success, true);
+  assert.equal(qrisTopupSchema.safeParse({ amount: '500' }).success, false);
+  assert.equal(qrisTopupSchema.safeParse({ amount: '99999999' }).success, false);
+
+  assert.equal(cashTopupSchema.safeParse({ houseId: 'h1', amount: '10000' }).success, true);
+  assert.equal(cashTopupSchema.safeParse({ houseId: '', amount: '10000' }).success, false);
+
+  assert.equal(dailyRateSchema.safeParse({ dailyRate: '1000' }).success, true);
+  assert.equal(dailyRateSchema.safeParse({ dailyRate: '200000' }).success, false);
+
+  // Bendahara updateHouseSchema must ignore/strip dailyRate
+  const parsedHouse = updateHouseSchema.safeParse({
+    houseNumber: 'A-01',
+    dailyRate: 99000,
+  });
+  assert.equal(parsedHouse.success, true);
+  if (parsedHouse.success) {
+    assert.equal('dailyRate' in parsedHouse.data, false);
+  }
+
+  assert.equal(
+    payoutCreateSchema.safeParse({
+      amount: 5000,
+      bankName: 'BRI',
+      accountNumber: '1234567890',
+      accountHolder: 'Kas RT 01',
+    }).success,
+    true
+  );
+  assert.equal(
+    payoutCreateSchema.safeParse({
+      amount: 5000,
+      bankName: 'BRI',
+      accountNumber: '12',
+      accountHolder: 'Kas RT 01',
+    }).success,
+    false
+  );
+});
+
+test('payment-gateway: QRIS MDR fee and Midtrans signature verification', () => {
+  assert.deepEqual(calculateQrisPgFee(10000, 'MIDTRANS_SANDBOX'), {
+    grossAmount: 10000,
+    pgFee: 70,
+    netAmount: 9930,
+  });
+  assert.deepEqual(calculateQrisPgFee(10000, 'MOCK'), {
+    grossAmount: 10000,
+    pgFee: 0,
+    netAmount: 10000,
+  });
+
+  const prev = process.env.MIDTRANS_SIGNATURE_KEY;
+  process.env.MIDTRANS_SIGNATURE_KEY = 'test-secret-key';
+  try {
+    const raw = 'ord-120010000.00test-secret-key';
+    const sig = crypto.createHash('sha512').update(raw).digest('hex');
+    assert.equal(
+      verifyMidtransSignature({
+        orderId: 'ord-1',
+        statusCode: '200',
+        grossAmount: '10000.00',
+        signatureKey: sig,
+      }),
+      true
+    );
+    assert.equal(
+      verifyMidtransSignature({
+        orderId: 'ord-1',
+        statusCode: '200',
+        grossAmount: '10000.00',
+        signatureKey: 'invalid-sig',
+      }),
+      false
+    );
+  } finally {
+    if (prev === undefined) delete process.env.MIDTRANS_SIGNATURE_KEY;
+    else process.env.MIDTRANS_SIGNATURE_KEY = prev;
+  }
+});
+
+test('auth: weak PIN detection', () => {
+  assert.equal(isWeakPin('123456'), true);
+  assert.equal(isWeakPin('000000'), true);
+  assert.equal(isWeakPin('888888'), true);
+  assert.equal(isWeakPin('482917'), false);
+});

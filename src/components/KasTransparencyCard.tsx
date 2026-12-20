@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { TonightPatrolData } from './TonightPatrolCard';
+import { formatWibDateTime } from '@/lib/patrol-date';
 
 export interface KasSummaryData {
   uncollected: {
@@ -197,7 +198,7 @@ export default function KasTransparencyCard({
                             ? 'Digital PG'
                             : 'Cash'}{' '}
                         • {e.recordedByName} •{' '}
-                        {new Date(e.createdAt).toLocaleString('id-ID')}
+                        {formatWibDateTime(e.createdAt)} WIB
                       </p>
                       {e.receiptUrl && (
                         <a

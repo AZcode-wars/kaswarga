@@ -48,3 +48,24 @@ export function getPatrolDayOfWeekWIB(now = new Date()): number {
 export function formatDateISO(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+export function formatWibDateTime(input: Date | string): string {
+  const date = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(date)
+    .replaceAll('.', ':');
+}
+
+export function formatPatrolWindowWib(startHour: number, endHour: number): string {
+  const fmt = (h: number) => `${String(h).padStart(2, '0')}.00`;
+  return `${fmt(startHour)} – ${fmt(endHour)} WIB`;
+}

@@ -29,7 +29,7 @@ import QrStickerCard from '@/components/QrStickerCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DAY_NAMES_ID } from '@/lib/patrol-date';
+import { DAY_NAMES_ID, formatWibDateTime } from '@/lib/patrol-date';
 
 interface House {
   id: string;
@@ -1601,6 +1601,8 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                           houseNumber={h.houseNumber}
                           ownerName={h.ownerName}
                           qrToken={h.qrToken}
+                          startHour={patrolStartHour}
+                          endHour={patrolEndHour}
                         />
                       ))}
                     </div>
@@ -1749,9 +1751,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                                       {t.voidedAt ? 'DIBATALKAN' : t.status}
                                     </span>{' '}
                                     •{' '}
-                                    {new Date(t.createdAt).toLocaleString(
-                                      'id-ID'
-                                    )}
+                                    {formatWibDateTime(t.createdAt)} WIB
                                   </p>
                                   {t.voidReason && (
                                     <p className="text-[11px] text-red-600">

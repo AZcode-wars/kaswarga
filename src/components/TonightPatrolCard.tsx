@@ -8,6 +8,7 @@ import {
   Moon,
   Users,
 } from 'lucide-react';
+import { formatWibDateTime } from '@/lib/patrol-date';
 
 export interface TonightPatrolData {
   amount: number;
@@ -169,7 +170,7 @@ export default function TonightPatrolCard({
                         {log.houseNumber} — {log.ownerName}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                        {new Date(log.scannedAt).toLocaleString('id-ID')} •{' '}
+                        {formatWibDateTime(log.scannedAt)} WIB •{' '}
                         {log.patrolUserName}
                       </p>
                       {log.notes && (

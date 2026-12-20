@@ -11,7 +11,10 @@ import {
   CameraOff,
   CheckCircle2,
   Clock,
+  Flashlight,
+  Keyboard,
   LogOut,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -87,6 +90,11 @@ export default function RondaClient({
   const [notes, setNotes] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
   const [scanning, setScanning] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+  const [showManual, setShowManual] = useState(false);
+  const [retryToken, setRetryToken] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [liveWibTime, setLiveWibTime] = useState('');
   const [scanModal, setScanModal] = useState<{
@@ -120,7 +128,9 @@ export default function RondaClient({
   }
 
   useEffect(() => {
-    loadStatus();
+    void Promise.resolve().then(() => {
+      loadStatus();
+    });
     const updateClock = () => {
       const formatted = new Intl.DateTimeFormat('id-ID', {
         timeZone: 'Asia/Jakarta',
@@ -185,13 +195,40 @@ export default function RondaClient({
       }
     } catch {
       playBeep(false);
-      setErrorToast('Gagal terhubung ke server.');
+      setRetryToken(qrToken);
+      setErrorToast('Sinyal lemah / gagal terhubung. Tekan Coba Lagi di bawah.');
     } finally {
       setProcessing(false);
       setTimeout(() => {
         lastScannedTokenRef.current = '';
       }, 3000);
     }
+  }
+
+  async function toggleTorch() {
+    try {
+      const video = document.querySelector('#qr-reader video') as HTMLVideoElement | null;
+      const stream = video?.srcObject as MediaStream | null;
+      const track = stream?.getVideoTracks()?.[0];
+      if (!track) return;
+      const next = !torchOn;
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+      setErrorToast('Lampu senter tidak didukung di perangkat/browser ini.');
+    }
+  }
+
+  function handleManualSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = manualCode.trim();
+    if (!cleaned) return;
+    setRetryToken(null);
+    submitScan(cleaned);
+    setManualCode('');
   }
 
   async function startCamera() {
@@ -210,6 +247,18 @@ export default function RondaClient({
         () => {}
       );
       setScanning(true);
+      setTorchOn(false);
+      setTimeout(() => {
+        try {
+          const video = document.querySelector('#qr-reader video') as HTMLVideoElement | null;
+          const stream = video?.srcObject as MediaStream | null;
+          const track = stream?.getVideoTracks()?.[0];
+          const caps = track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean };
+          setTorchSupported(Boolean(caps?.torch));
+        } catch {
+          setTorchSupported(false);
+        }
+      }, 300);
     } catch {
       setErrorToast(
         'Kamera belakang tidak dapat diakses. Pastikan izin kamera diaktifkan.'
@@ -223,6 +272,8 @@ export default function RondaClient({
       scannerRef.current.clear();
     }
     setScanning(false);
+    setTorchOn(false);
+    setTorchSupported(false);
   }
 
   async function handleLogout() {
@@ -321,7 +372,7 @@ export default function RondaClient({
         )}
 
         {/* Catatan Keamanan Opsional */}
-        <div>
+        <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-slate-300">
             Catatan Keamanan (opsional, isi sebelum scan)
           </label>
@@ -330,12 +381,26 @@ export default function RondaClient({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Contoh: Pagar terkunci aman / lampu teras mati"
-            className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-400"
+            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-400"
           />
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {['Aman', 'Pagar terkunci', 'Lampu mati', 'Rumah kosong'].map(
+              (chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setNotes(chip)}
+                  className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-emerald-500 hover:text-emerald-300"
+                >
+                  {chip}
+                </button>
+              )
+            )}
+          </div>
         </div>
 
-        {/* Live Camera QR Scanner (Tanpa Upload Galeri) */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+        {/* Live Camera QR Scanner + Senter + Kode Manual */}
+        <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900 p-3.5">
           <div
             id="qr-reader"
             className="min-h-[48px] w-full overflow-hidden rounded-lg bg-black"
@@ -343,19 +408,83 @@ export default function RondaClient({
           {!scanning ? (
             <button
               onClick={startCamera}
-              className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-emerald-400"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-emerald-400"
             >
               <Camera className="h-5 w-5" />
               <span>Buka Kamera Scan QR</span>
             </button>
           ) : (
+            <div className="flex gap-2">
+              <button
+                onClick={stopCamera}
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 py-3 text-sm font-bold text-white transition-colors hover:bg-red-500"
+              >
+                <CameraOff className="h-5 w-5" />
+                <span>Matikan Kamera</span>
+              </button>
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={toggleTorch}
+                  className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-bold ${
+                    torchOn
+                      ? 'border-amber-400 bg-amber-400 text-slate-950'
+                      : 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
+                  }`}
+                >
+                  <Flashlight className="h-4 w-4" />
+                  <span>{torchOn ? 'Mati' : 'Senter'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {retryToken && (
             <button
-              onClick={stopCamera}
-              className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-red-600 py-3 text-base font-bold text-white transition-colors hover:bg-red-500"
+              type="button"
+              disabled={processing}
+              onClick={() => {
+                const tok = retryToken;
+                setRetryToken(null);
+                submitScan(tok);
+              }}
+              className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500 bg-amber-500/20 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
             >
-              <CameraOff className="h-5 w-5" />
-              <span>Matikan Kamera</span>
+              <RefreshCw className="h-4 w-4" />
+              <span>Coba Kirim Ulang ({retryToken.slice(0, 14)}...)</span>
             </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowManual((v) => !v)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/60 py-2 text-xs font-semibold text-slate-300 hover:text-white"
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+            <span>
+              {showManual
+                ? 'Tutup Input Kode Manual'
+                : 'QR Rusak/Basah? Masukkan Kode Manual'}
+            </span>
+          </button>
+
+          {showManual && (
+            <form onSubmit={handleManualSubmit} className="flex gap-2">
+              <input
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                placeholder="Contoh: qr-house-a01"
+                className="min-h-[42px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-white placeholder-slate-500"
+              />
+              <button
+                type="submit"
+                disabled={processing || !manualCode.trim()}
+                className="min-h-[42px] rounded-lg bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                Kirim
+              </button>
+            </form>
           )}
         </div>
 

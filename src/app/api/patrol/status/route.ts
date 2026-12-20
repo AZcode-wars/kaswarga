@@ -37,6 +37,7 @@ export async function GET() {
       where: { key: { in: ['patrol_start_hour', 'patrol_end_hour'] } },
     }),
     prisma.house.findMany({
+      where: { isActive: true },
       orderBy: { houseNumber: 'asc' },
       select: {
         id: true,

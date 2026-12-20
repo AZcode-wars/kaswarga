@@ -72,6 +72,13 @@ export async function POST(req: Request) {
         return { status: 404 as const, error: 'QR Rumah tidak terdaftar.' };
       }
 
+      if (!house.isActive) {
+        return {
+          status: 409 as const,
+          error: `Rumah ${house.houseNumber} sedang diarsipkan/nonaktif.`,
+        };
+      }
+
       // Validasi 2: Idempotency / 1x Scan per siklus malam ronda
       const existingScan = await tx.patrolLog.findUnique({
         where: {

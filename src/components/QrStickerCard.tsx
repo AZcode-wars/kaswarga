@@ -1,17 +1,22 @@
 'use client';
 
 import { QRCodeSVG } from 'qrcode.react';
+import { formatPatrolWindowWib } from '@/lib/patrol-date';
 
 interface QrStickerCardProps {
   houseNumber: string;
   ownerName: string;
   qrToken: string;
+  startHour?: number;
+  endHour?: number;
 }
 
 export default function QrStickerCard({
   houseNumber,
   ownerName,
   qrToken,
+  startHour = 22,
+  endHour = 4,
 }: QrStickerCardProps) {
   return (
     <div className="flex h-full flex-col rounded-2xl border-2 border-dashed border-slate-300 bg-white p-2.5 print:p-3">
@@ -54,7 +59,7 @@ export default function QrStickerCard({
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-2.5 text-[11px] font-medium text-slate-600 print:px-6 print:py-3">
           <span>Scan via Aplikasi KasWarga</span>
           <span className="font-semibold text-slate-900 tabular-nums">
-            22.00 – 04.00 WIB
+            {formatPatrolWindowWib(startHour, endHour)}
           </span>
         </div>
       </div>
