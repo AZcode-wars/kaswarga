@@ -4,7 +4,11 @@ import {
   SourceBucket,
 } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
-import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import {
+  getSession,
+  hasPatrolAccessToday,
+  isStagingPatrolTestMode,
+} from '@/lib/auth';
 import { getPatrolDateWIB, getWibHour, getWibTimeString } from '@/lib/patrol-date';
 import { isUniqueConstraintError } from '@/lib/validation';
 import { isWithinPatrolWindow } from '../status/route';
@@ -51,7 +55,7 @@ export async function POST(req: Request) {
     );
     const wibHour = getWibHour();
 
-    if (!isWithinPatrolWindow(wibHour, startHour, endHour)) {
+    if (!isStagingPatrolTestMode() && !isWithinPatrolWindow(wibHour, startHour, endHour)) {
       return NextResponse.json(
         {
           error: `Scan hanya diizinkan pada jam operasional ronda (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB). Sekarang jam ${getWibTimeString()} WIB.`,

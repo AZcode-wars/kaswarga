@@ -39,6 +39,7 @@ interface PatrolStatusResponse {
   wibHour: number;
   patrolWindow: { startHour: number; endHour: number };
   withinWindow: boolean;
+  testBypass?: boolean;
   checklist: ChecklistHouse[];
 }
 
@@ -364,9 +365,11 @@ export default function RondaClient({
               )}
             </div>
             <p className="mt-1 text-[11px] opacity-90">
-              {statusData.withinWindow
-                ? 'Jam operasional aktif — silakan pindai QR di pagar rumah.'
-                : 'Di luar jam operasional ronda (scan akan ditolak server).'}
+              {statusData.testBypass
+                ? 'Mode Uji Coba: aturan jadwal & jam ronda sedang diabaikan.'
+                : statusData.withinWindow
+                  ? 'Jam operasional aktif — silakan pindai QR di pagar rumah.'
+                  : 'Di luar jam operasional ronda (scan akan ditolak server).'}
             </p>
           </div>
         )}

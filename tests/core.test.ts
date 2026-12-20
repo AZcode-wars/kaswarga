@@ -20,7 +20,7 @@ import {
   qrisTopupSchema,
   updateHouseSchema,
 } from '../src/lib/validation';
-import { isWeakPin } from '../src/lib/auth';
+import { isStagingPatrolTestMode, isWeakPin } from '../src/lib/auth';
 
 function isWithinPatrolWindow(hour: number, startHour: number, endHour: number): boolean {
   if (startHour === endHour) return true;
@@ -146,4 +146,26 @@ test('auth: weak PIN detection', () => {
   assert.equal(isWeakPin('000000'), true);
   assert.equal(isWeakPin('888888'), true);
   assert.equal(isWeakPin('482917'), false);
+});
+
+test('auth: staging patrol bypass is always false in production', () => {
+  const prevEnv = process.env.VERCEL_ENV;
+  const prevFlag = process.env.STAGING_BYPASS_PATROL;
+  try {
+    process.env.VERCEL_ENV = 'production';
+    process.env.STAGING_BYPASS_PATROL = 'true';
+    assert.equal(isStagingPatrolTestMode(), false);
+
+    process.env.VERCEL_ENV = 'preview';
+    process.env.STAGING_BYPASS_PATROL = 'true';
+    assert.equal(isStagingPatrolTestMode(), true);
+
+    process.env.STAGING_BYPASS_PATROL = 'false';
+    assert.equal(isStagingPatrolTestMode(), false);
+  } finally {
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+    if (prevFlag === undefined) delete process.env.STAGING_BYPASS_PATROL;
+    else process.env.STAGING_BYPASS_PATROL = prevFlag;
+  }
 });

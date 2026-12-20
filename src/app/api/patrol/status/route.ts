@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import {
+  getSession,
+  hasPatrolAccessToday,
+  isStagingPatrolTestMode,
+} from '@/lib/auth';
 import { formatDateISO, getPatrolDateWIB, getWibHour } from '@/lib/patrol-date';
 
 export function isWithinPatrolWindow(
@@ -82,11 +86,14 @@ export async function GET() {
     };
   });
 
+  const testBypass = isStagingPatrolTestMode();
+
   return NextResponse.json({
     patrolDate: formatDateISO(patrolDate),
     wibHour,
     patrolWindow: { startHour, endHour },
-    withinWindow: isWithinPatrolWindow(wibHour, startHour, endHour),
+    withinWindow: testBypass || isWithinPatrolWindow(wibHour, startHour, endHour),
+    testBypass,
     checklist,
   });
 }

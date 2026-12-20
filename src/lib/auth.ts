@@ -135,11 +135,19 @@ export async function getSession(): Promise<SessionPayload | null> {
   };
 }
 
+export function isStagingPatrolTestMode(): boolean {
+  return (
+    process.env.VERCEL_ENV !== 'production' &&
+    process.env.STAGING_BYPASS_PATROL === 'true'
+  );
+}
+
 export async function hasPatrolAccessToday(
   userId: string,
   _role?: UserRole
 ): Promise<boolean> {
   void _role;
+  if (isStagingPatrolTestMode()) return true;
   const dayOfWeek = getPatrolDayOfWeekWIB();
   const schedule = await prisma.patrolSchedule.findUnique({
     where: {
