@@ -10,7 +10,6 @@ import {
   Banknote,
   BookOpen,
   CalendarDays,
-  CheckCircle2,
   ChevronRight,
   Home,
   LogOut,
@@ -33,6 +32,7 @@ import QrStickerCard from '@/components/QrStickerCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { Skeleton } from '@/components/ui/skeleton';
+import SuccessToast from '@/components/SuccessToast';
 import { DAY_NAMES_ID, formatWibDateTime } from '@/lib/patrol-date';
 
 interface House {
@@ -124,7 +124,6 @@ export default function BendaharaClient({
   const [loadingHouses, setLoadingHouses] = useState(true);
   const [loadingSchedules, setLoadingSchedules] = useState(true);
   const [loadingKas, setLoadingKas] = useState(true);
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   // Form tambah rumah
@@ -301,7 +300,6 @@ export default function BendaharaClient({
   async function handleSavePatrolHours(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     setSavingHours(true);
     try {
       const res = await fetch('/api/settings/patrol-hours', {
@@ -317,7 +315,7 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal menyimpan jam operasional ronda.');
         return;
       }
-      setMessage(
+      setToast(
         `Jam operasional ronda diperbarui: ${String(data.startHour).padStart(2, '0')}:00 – ${String(data.endHour).padStart(2, '0')}:00 WIB.`
       );
     } finally {
@@ -329,7 +327,6 @@ export default function BendaharaClient({
     e.preventDefault();
     if (!selectedHouseId) return;
     setError('');
-    setMessage('');
     setSavingHouse(true);
     try {
       const res = await fetch(`/api/houses/${selectedHouseId}`, {
@@ -345,7 +342,7 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal memperbarui data rumah.');
         return;
       }
-      setMessage(`Data rumah ${data.house.houseNumber} berhasil diperbarui.`);
+      setToast(`Data rumah ${data.house.houseNumber} berhasil diperbarui.`);
       await loadHouses();
     } finally {
       setSavingHouse(false);
@@ -354,7 +351,6 @@ export default function BendaharaClient({
 
   async function handleToggleHouseActive(house: House) {
     setError('');
-    setMessage('');
     const nextActive = house.isActive === false;
     const res = await fetch(`/api/houses/${house.id}`, {
       method: 'PATCH',
@@ -366,7 +362,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal mengubah status rumah.');
       return;
     }
-    setMessage(
+    setToast(
       nextActive
         ? `Rumah ${house.houseNumber} diaktifkan kembali.`
         : `Rumah ${house.houseNumber} diarsipkan (riwayat kas tetap aman).`
@@ -383,7 +379,6 @@ export default function BendaharaClient({
       return;
     }
     setError('');
-    setMessage('');
     const res = await fetch(`/api/houses/${house.id}/regenerate-qr`, {
       method: 'POST',
     });
@@ -392,7 +387,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal membuat ulang kode QR.');
       return;
     }
-    setMessage(
+    setToast(
       `Kode QR baru untuk rumah ${house.houseNumber} berhasil dibuat. Silakan cetak ulang stiker QR.`
     );
     await loadHouses();
@@ -401,7 +396,6 @@ export default function BendaharaClient({
   async function handleSyncAdminTopup(id: string) {
     setSyncingTopupId(id);
     setError('');
-    setMessage('');
     try {
       const res = await fetch(`/api/topup/${id}/sync`, { method: 'POST' });
       const data = await res.json();
@@ -409,7 +403,7 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal memeriksa status top-up.');
         return;
       }
-      setMessage(`Status top-up diperiksa: ${data.result?.newStatus ?? 'OK'}.`);
+      setToast(`Status top-up diperiksa: ${data.result?.newStatus ?? 'OK'}.`);
       await Promise.all([loadTopups(), loadHouses(), loadKas()]);
     } finally {
       setSyncingTopupId(null);
@@ -420,7 +414,6 @@ export default function BendaharaClient({
     if (!voidTarget || voidReason.trim().length < 3) return;
     setSubmittingVoid(true);
     setError('');
-    setMessage('');
     try {
       const url =
         voidTarget.kind === 'expense'
@@ -436,7 +429,7 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal membatalkan transaksi.');
         return;
       }
-      setMessage(
+      setToast(
         voidTarget.kind === 'expense'
           ? 'Pengeluaran dibatalkan dan saldo dikembalikan lewat catatan koreksi.'
           : 'Setoran tunai berhasil dibatalkan.'
@@ -454,7 +447,6 @@ export default function BendaharaClient({
     if (!editingUser) return;
     setSavingUser(true);
     setError('');
-    setMessage('');
     try {
       const res = await fetch(`/api/users/${editingUser.id}`, {
         method: 'PATCH',
@@ -471,9 +463,10 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal memperbarui akun.');
         return;
       }
-      setMessage(`Akun ${data.user.name} berhasil diperbarui.`);
+      setToast(`Akun ${data.user.name} berhasil diperbarui.`);
       setEditingUser(null);
       await Promise.all([loadUsers(), loadHouses(), loadSchedules()]);
+      router.refresh();
     } finally {
       setSavingUser(false);
     }
@@ -481,7 +474,6 @@ export default function BendaharaClient({
 
   async function handleToggleUserActive(u: ManagedUser) {
     setError('');
-    setMessage('');
     const res = await fetch(`/api/users/${u.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -492,7 +484,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal mengubah status akun.');
       return;
     }
-    setMessage(
+    setToast(
       u.isActive
         ? `Akun ${u.name} dinonaktifkan.`
         : `Akun ${u.name} diaktifkan kembali.`
@@ -526,12 +518,6 @@ export default function BendaharaClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(''), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
@@ -541,7 +527,6 @@ export default function BendaharaClient({
   async function handleAddHouse(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     const res = await fetch('/api/houses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -552,7 +537,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal menambah rumah.');
       return;
     }
-    setMessage(`Rumah ${data.house.houseNumber} berhasil ditambahkan.`);
+    setToast(`Rumah ${data.house.houseNumber} berhasil ditambahkan.`);
     setHouseNumber('');
     setOwnerName('');
     setPhone('');
@@ -565,7 +550,6 @@ export default function BendaharaClient({
     e.preventDefault();
     if (!selectedHouseId) return;
     setError('');
-    setMessage('');
     const idempotencyKey =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
@@ -587,7 +571,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal mencatat setoran tunai.');
       return;
     }
-    setMessage(
+    setToast(
       `Setoran tunai Rp ${Number(cashAmount).toLocaleString('id-ID')} untuk rumah ${data.house.houseNumber} berhasil.`
     );
     await loadHouses();
@@ -602,7 +586,6 @@ export default function BendaharaClient({
   async function handleAddSchedule(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     if (scheduleUserIds.length === 0) {
       setError('Centang minimal satu warga / petugas untuk dijadwalkan.');
       return;
@@ -620,19 +603,20 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal menambah jadwal.');
       return;
     }
-    setMessage(
+    setToast(
       `${data.addedCount ?? scheduleUserIds.length} petugas berhasil ditambahkan ke hari ${DAY_NAMES_ID[scheduleDay]}.`
     );
     setScheduleUserIds([]);
     await loadSchedules();
+    router.refresh();
   }
 
   async function handleDeleteSchedule(id: string) {
     setError('');
-    setMessage('');
     const res = await fetch(`/api/schedules?id=${id}`, { method: 'DELETE' });
     if (res.ok) {
       await loadSchedules();
+      router.refresh();
     } else {
       const data = await res.json().catch(() => ({}));
       setError(data.error || 'Gagal menghapus jadwal ronda.');
@@ -642,7 +626,6 @@ export default function BendaharaClient({
   async function handlePayoutPg(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     const res = await fetch('/api/kas/payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -658,7 +641,7 @@ export default function BendaharaClient({
       setError(data.error || 'Pengajuan payout gagal.');
       return;
     }
-    setMessage(
+    setToast(
       `Pengajuan payout Rp ${Number(payoutAmount).toLocaleString('id-ID')} (status REQUESTED) berhasil dibuat.`
     );
     setPayoutAmount('');
@@ -671,7 +654,6 @@ export default function BendaharaClient({
     opts?: { proof?: File | null; failureReason?: string }
   ) {
     setError('');
-    setMessage('');
     setUpdatingPayout(true);
     try {
       let res: Response;
@@ -698,7 +680,7 @@ export default function BendaharaClient({
         setError(data.error || 'Gagal memperbarui status payout.');
         return;
       }
-      setMessage(`Status payout berhasil diperbarui menjadi ${status}.`);
+      setToast(`Status payout berhasil diperbarui menjadi ${status}.`);
       setSettlingPayoutId(null);
       setSettleProofFile(null);
       setFailingPayoutId(null);
@@ -712,7 +694,6 @@ export default function BendaharaClient({
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     const formData = new FormData();
     formData.append('sourceBucket', expenseSource);
     formData.append('amount', expenseAmount);
@@ -734,7 +715,7 @@ export default function BendaharaClient({
       return;
     }
     setExpenseUploadStatus('success');
-    setMessage(
+    setToast(
       `Pengeluaran Rp ${Number(expenseAmount).toLocaleString('id-ID')} berhasil dicatat.`
     );
     setExpenseAmount('');
@@ -747,7 +728,6 @@ export default function BendaharaClient({
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setMessage('');
     const res = await fetch('/api/users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -764,7 +744,7 @@ export default function BendaharaClient({
       setError(data.error || 'Gagal membuat akun baru.');
       return;
     }
-    setMessage(`Akun ${data.user.name} (${data.user.role}) berhasil dibuat.`);
+    setToast(`Akun ${data.user.name} (${data.user.role}) berhasil dibuat.`);
     setNewUserName('');
     setNewUserPhone('');
     setNewUserPin('123456');
@@ -776,7 +756,6 @@ export default function BendaharaClient({
   async function confirmResetUserPin() {
     if (!resetPinTarget) return;
     setError('');
-    setMessage('');
     setResettingPin(true);
     try {
       const res = await fetch(`/api/users/${resetPinTarget.id}/reset-pin`, {
@@ -984,15 +963,6 @@ export default function BendaharaClient({
                 </Link>
               </div>
             )}
-          </div>
-        )}
-        {message && (
-          <div
-            role="status"
-            className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900 print:hidden"
-          >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{message}</span>
           </div>
         )}
         {error && (
@@ -1330,7 +1300,6 @@ export default function BendaharaClient({
                       key={h.id}
                       type="button"
                       onClick={() => {
-                        setMessage('');
                         setError('');
                         setEditHouseNumber(h.houseNumber);
                         setEditOwnerName(h.ownerName);
@@ -2588,24 +2557,11 @@ export default function BendaharaClient({
       )}
 
       {/* Toast Sukses */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-950 px-4 py-3 text-xs font-semibold text-emerald-50 shadow-lg md:bottom-6 md:left-[calc(50%+8rem)] print:hidden"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{toast}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToast('')}
-            className="shrink-0 rounded px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-900"
-          >
-            Tutup
-          </button>
-        </div>
-      )}
+      <SuccessToast
+        message={toast}
+        onClose={() => setToast('')}
+        offsetDesktop
+      />
 
       {/* Bottom Navigation Bar (Mobile Only) */}
       <nav

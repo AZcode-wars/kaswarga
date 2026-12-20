@@ -25,6 +25,7 @@ import ChangePinCard from '@/components/ChangePinCard';
 import CurrencyInput from '@/components/CurrencyInput';
 import TonightPatrolCard from '@/components/TonightPatrolCard';
 import { Skeleton } from '@/components/ui/skeleton';
+import SuccessToast from '@/components/SuccessToast';
 import { formatWibDateTime } from '@/lib/patrol-date';
 
 interface PatrolHistoryItem {
@@ -79,9 +80,9 @@ export default function WargaClient({
   const [tab, setTab] = useState<WargaTab>('home');
 
   const [dailyRate, setDailyRate] = useState(String(house?.dailyRate ?? 1000));
-  const [rateMsg, setRateMsg] = useState('');
   const [rateErr, setRateErr] = useState('');
   const [savingRate, setSavingRate] = useState(false);
+  const [toast, setToast] = useState('');
 
   const [topupAmount, setTopupAmount] = useState('5000');
   const [creatingQris, setCreatingQris] = useState(false);
@@ -125,6 +126,9 @@ export default function WargaClient({
           setActiveQris((prev) =>
             prev ? { ...prev, status: data.transaction.status } : null
           );
+          if (data.transaction.status === 'PAID') {
+            setToast('Pembayaran berhasil! Saldo sudah bertambah.');
+          }
           router.refresh();
         }
       }
@@ -135,7 +139,6 @@ export default function WargaClient({
 
   async function handleSaveRate(e: React.FormEvent) {
     e.preventDefault();
-    setRateMsg('');
     setRateErr('');
     setSavingRate(true);
     try {
@@ -149,7 +152,7 @@ export default function WargaClient({
         setRateErr(data.error || 'Gagal menyimpan tarif.');
         return;
       }
-      setRateMsg(
+      setToast(
         `Tarif diubah menjadi Rp ${data.house.dailyRate.toLocaleString('id-ID')}/malam.`
       );
       router.refresh();
@@ -234,7 +237,7 @@ export default function WargaClient({
         );
       }
       if (newStatus === 'PAID') {
-        setSyncFeedback('Pembayaran terkonfirmasi! Saldo sudah bertambah.');
+        setToast('Pembayaran terkonfirmasi! Saldo sudah bertambah.');
       } else if (newStatus === 'EXPIRED') {
         setSyncFeedback('Tagihan QRIS sudah kedaluwarsa atau dibatalkan.');
       } else {
@@ -259,6 +262,7 @@ export default function WargaClient({
       });
       if (res.ok) {
         setActiveQris((prev) => (prev ? { ...prev, status: 'PAID' } : null));
+        setToast('Pembayaran berhasil! Saldo sudah bertambah.');
         router.refresh();
       }
     } finally {
@@ -381,11 +385,6 @@ export default function WargaClient({
                   {savingRate ? '...' : 'Simpan'}
                 </button>
               </form>
-              {rateMsg && (
-                <p className="mt-2 text-xs font-medium text-emerald-700">
-                  {rateMsg}
-                </p>
-              )}
               {rateErr && (
                 <p className="mt-2 text-xs font-medium text-red-700">
                   {rateErr}
@@ -753,6 +752,9 @@ export default function WargaClient({
           </section>
         )}
       </main>
+
+      {/* Toast Sukses */}
+      <SuccessToast message={toast} onClose={() => setToast('')} />
 
       {/* Bottom Navigation Bar */}
       <nav
