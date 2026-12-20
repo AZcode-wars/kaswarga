@@ -132,7 +132,6 @@ export const createHouseSchema = z.object({
 export const updateHouseSchema = z.object({
   houseNumber: z.string().trim().min(1).max(30).optional(),
   ownerName: z.string().trim().min(1).max(100).optional(),
-  dailyRate: dailyRateSchema.shape.dailyRate.optional(),
   isActive: z.boolean().optional(),
 });
 

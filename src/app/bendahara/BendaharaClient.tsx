@@ -326,7 +326,6 @@ export default function BendaharaClient({ userName }: { userName: string }) {
         body: JSON.stringify({
           houseNumber: editHouseNumber,
           ownerName: editOwnerName,
-          dailyRate: editDailyRate,
         }),
       });
       const data = await res.json();
@@ -1025,13 +1024,16 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                         <label className="block text-[11px] font-semibold text-slate-700">
                           Tarif / Malam (Rp)
                         </label>
-                        <CurrencyInput
-                          value={editDailyRate}
-                          onChange={setEditDailyRate}
-                          placeholder="1.000"
-                          className="mt-1"
-                          required
+                        <input
+                          type="text"
+                          value={`Rp ${Number(editDailyRate || 0).toLocaleString('id-ID')}`}
+                          disabled
+                          readOnly
+                          className="mt-1 min-h-[40px] w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600 tabular-nums"
                         />
+                        <p className="mt-0.5 text-[10px] text-slate-500">
+                          Diatur sendiri oleh warga
+                        </p>
                       </div>
                     </div>
                     <div>

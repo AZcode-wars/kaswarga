@@ -32,14 +32,13 @@ export async function PATCH(
       );
     }
 
-    const { houseNumber, ownerName, dailyRate, isActive } = parsed.data;
+    const { houseNumber, ownerName, isActive } = parsed.data;
 
     const house = await prisma.house.update({
       where: { id },
       data: {
         ...(houseNumber ? { houseNumber } : {}),
         ...(ownerName ? { ownerName } : {}),
-        ...(dailyRate !== undefined ? { dailyRate } : {}),
         ...(isActive !== undefined ? { isActive } : {}),
       },
     });
@@ -49,7 +48,7 @@ export async function PATCH(
       action: isActive === false ? 'ARCHIVE_HOUSE' : 'UPDATE_HOUSE',
       entityType: 'HOUSE',
       entityId: house.id,
-      details: { houseNumber, ownerName, dailyRate, isActive },
+      details: { houseNumber, ownerName, isActive },
     });
 
     return NextResponse.json({ house });
