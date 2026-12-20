@@ -77,20 +77,6 @@ export default function KasTransparencyCard({
           <p className="mt-1.5 text-2xl font-extrabold text-emerald-950 tabular-nums">
             Rp {summary.availableKas.total.toLocaleString('id-ID')}
           </p>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-emerald-900 tabular-nums">
-            <span>
-              Digital PG:{' '}
-              <strong>
-                Rp {summary.availableKas.digitalPg.toLocaleString('id-ID')}
-              </strong>
-            </span>
-            <span>
-              Cash Bendahara:{' '}
-              <strong>
-                Rp {summary.availableKas.cashHand.toLocaleString('id-ID')}
-              </strong>
-            </span>
-          </div>
           {((summary.totals?.pgFee ?? 0) > 0 ||
             (summary.totals?.pendingPayoutPg ?? 0) > 0) && (
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-emerald-800 tabular-nums">
@@ -193,11 +179,11 @@ export default function KasTransparencyCard({
                       </p>
                       <p className="text-slate-500">
                         {isFee
-                          ? 'Biaya MDR PG'
-                          : e.sourceBucket === 'DIGITAL_PG'
-                            ? 'Digital PG'
-                            : 'Cash'}{' '}
-                        • {e.recordedByName} •{' '}
+                          ? 'Biaya MDR PG • '
+                          : !isIn && onTogglePublic
+                            ? `${e.sourceBucket === 'DIGITAL_PG' ? 'Digital PG' : 'Cash'} • `
+                            : ''}
+                        {e.recordedByName} •{' '}
                         {formatWibDateTime(e.createdAt)} WIB
                       </p>
                       {e.receiptUrl && (
