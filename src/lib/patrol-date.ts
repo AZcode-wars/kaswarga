@@ -69,3 +69,35 @@ export function formatPatrolWindowWib(startHour: number, endHour: number): strin
   const fmt = (h: number) => `${String(h).padStart(2, '0')}.00`;
   return `${fmt(startHour)} – ${fmt(endHour)} WIB`;
 }
+
+const MAX_OFFLINE_SYNC_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_CLOCK_SKEW_FUTURE_MS = 5 * 60 * 1000;
+
+/**
+ * Validasi opsional waktu scan dari antrean offline client.
+ * Hanya diterima jika timestamp valid, tidak > 5 menit di masa depan,
+ * dan tidak lebih lama dari 24 jam dari waktu server.
+ */
+export function resolveOfflineScanTime(
+  scannedAtClient: unknown,
+  now = new Date()
+): { effectiveTime: Date; isOfflineSync: boolean } {
+  if (typeof scannedAtClient !== 'string' || !scannedAtClient.trim()) {
+    return { effectiveTime: now, isOfflineSync: false };
+  }
+
+  const parsed = new Date(scannedAtClient);
+  if (Number.isNaN(parsed.getTime())) {
+    return { effectiveTime: now, isOfflineSync: false };
+  }
+
+  const diffMs = now.getTime() - parsed.getTime();
+  if (diffMs < -MAX_CLOCK_SKEW_FUTURE_MS || diffMs > MAX_OFFLINE_SYNC_AGE_MS) {
+    return { effectiveTime: now, isOfflineSync: false };
+  }
+
+  return {
+    effectiveTime: parsed.getTime() > now.getTime() ? now : parsed,
+    isOfflineSync: true,
+  };
+}

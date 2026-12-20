@@ -8,6 +8,7 @@ import {
   getPatrolDateWIB,
   getPatrolDayOfWeekWIB,
   getWibHour,
+  resolveOfflineScanTime,
 } from '../src/lib/patrol-date';
 import {
   calculateQrisPgFee,
@@ -62,6 +63,32 @@ test('patrol-date: cycles overnight correctly in WIB', () => {
 
   assert.equal(formatPatrolWindowWib(22, 4), '22.00 – 04.00 WIB');
   assert.match(formatWibDateTime(malam), /22:30/);
+});
+
+test('patrol-date: resolveOfflineScanTime validates age and future skew', () => {
+  const now = new Date('2026-12-20T01:00:00.000Z'); // 08:00 WIB
+
+  // Valid offline scan 8 hours earlier (00:00 WIB)
+  const validPast = new Date(now.getTime() - 8 * 60 * 60 * 1000).toISOString();
+  const ok = resolveOfflineScanTime(validPast, now);
+  assert.equal(ok.isOfflineSync, true);
+  assert.equal(ok.effectiveTime.toISOString(), validPast);
+
+  // Too old (> 24 hours) -> falls back to server now
+  const tooOld = new Date(now.getTime() - 25 * 60 * 60 * 1000).toISOString();
+  const oldRes = resolveOfflineScanTime(tooOld, now);
+  assert.equal(oldRes.isOfflineSync, false);
+  assert.equal(oldRes.effectiveTime.getTime(), now.getTime());
+
+  // Too far in future (> 5 minutes) -> falls back to server now
+  const tooFuture = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+  const futRes = resolveOfflineScanTime(tooFuture, now);
+  assert.equal(futRes.isOfflineSync, false);
+  assert.equal(futRes.effectiveTime.getTime(), now.getTime());
+
+  // Missing / invalid -> falls back to server now
+  assert.equal(resolveOfflineScanTime(undefined, now).isOfflineSync, false);
+  assert.equal(resolveOfflineScanTime('not-a-date', now).isOfflineSync, false);
 });
 
 test('isWithinPatrolWindow: overnight and daytime windows', () => {

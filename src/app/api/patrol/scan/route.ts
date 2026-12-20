@@ -9,7 +9,12 @@ import {
   hasPatrolAccessToday,
   isStagingPatrolTestMode,
 } from '@/lib/auth';
-import { getPatrolDateWIB, getWibHour, getWibTimeString } from '@/lib/patrol-date';
+import {
+  getPatrolDateWIB,
+  getWibHour,
+  getWibTimeString,
+  resolveOfflineScanTime,
+} from '@/lib/patrol-date';
 import { isUniqueConstraintError } from '@/lib/validation';
 import { isWithinPatrolWindow } from '../status/route';
 
@@ -53,18 +58,21 @@ export async function POST(req: Request) {
       settings.find((s) => s.key === 'patrol_end_hour')?.value ?? '4',
       10
     );
-    const wibHour = getWibHour();
+    const { effectiveTime, isOfflineSync } = resolveOfflineScanTime(
+      body.scannedAtClient
+    );
+    const wibHour = getWibHour(effectiveTime);
 
     if (!isStagingPatrolTestMode() && !isWithinPatrolWindow(wibHour, startHour, endHour)) {
       return NextResponse.json(
         {
-          error: `Scan hanya diizinkan pada jam operasional ronda (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB). Sekarang jam ${getWibTimeString()} WIB.`,
+          error: `Scan hanya diizinkan pada jam operasional ronda (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB). Waktu scan ${getWibTimeString(effectiveTime)} WIB.`,
         },
         { status: 403 }
       );
     }
 
-    const patrolDate = getPatrolDateWIB();
+    const patrolDate = getPatrolDateWIB(effectiveTime);
 
     const result = await prisma.$transaction(async (tx) => {
       // Cari rumah berdasarkan qr_token
@@ -107,7 +115,8 @@ export async function POST(req: Request) {
       });
 
       if (lastScanByUser) {
-        const elapsedMs = Date.now() - lastScanByUser.scannedAt.getTime();
+        const refMs = isOfflineSync ? effectiveTime.getTime() : Date.now();
+        const elapsedMs = Math.abs(refMs - lastScanByUser.scannedAt.getTime());
         if (elapsedMs < COOLDOWN_MS) {
           const waitSec = Math.ceil((COOLDOWN_MS - elapsedMs) / 1000);
           return {
@@ -157,6 +166,7 @@ export async function POST(req: Request) {
           amountCollected: deductAmount,
           patrolDate,
           notes,
+          ...(isOfflineSync ? { scannedAt: effectiveTime } : {}),
         },
       });
 
