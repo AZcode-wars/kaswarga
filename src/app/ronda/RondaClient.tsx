@@ -158,6 +158,7 @@ export default function RondaClient({
     title: string;
     detail: string;
     amountText?: string;
+    isZeroBalance?: boolean;
     patrolLogId?: string;
     queuedClientId?: string;
   } | null>(null);
@@ -411,7 +412,8 @@ export default function RondaClient({
           amountText:
             data.amountCollected > 0
               ? `Dipotong Rp ${data.amountCollected.toLocaleString('id-ID')}`
-              : 'Tercatat hadir ronda (Saldo Rp 0)',
+              : 'Saldo rumah kosong',
+          isZeroBalance: data.amountCollected === 0,
           patrolLogId: data.patrolLog?.id,
         });
         await loadStatus();
@@ -865,9 +867,17 @@ export default function RondaClient({
                     {h.houseNumber} — {h.ownerName}
                   </p>
                   {h.scanned && h.patrolLog ? (
-                    <p className="mt-0.5 text-xs text-emerald-300 tabular-nums">
-                      Dipindai • Rp{' '}
-                      {h.patrolLog.amountCollected.toLocaleString('id-ID')}
+                    <p
+                      className={`mt-0.5 text-xs tabular-nums ${
+                        h.patrolLog.amountCollected > 0
+                          ? 'text-emerald-300'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      Dipindai •{' '}
+                      {h.patrolLog.amountCollected > 0
+                        ? `Rp ${h.patrolLog.amountCollected.toLocaleString('id-ID')}`
+                        : 'Saldo rumah kosong'}
                       {h.patrolLog.notes ? ` • "${h.patrolLog.notes}"` : ''}
                     </p>
                   ) : (
@@ -924,7 +934,13 @@ export default function RondaClient({
               {scanModal.detail}
             </p>
             {scanModal.amountText && (
-              <p className="mt-2 inline-block rounded-lg bg-emerald-950 px-3 py-1 text-xs font-bold text-emerald-300 tabular-nums">
+              <p
+                className={`mt-2 inline-block rounded-lg px-3 py-1 text-xs font-bold tabular-nums ${
+                  scanModal.isZeroBalance
+                    ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
+                    : 'bg-emerald-950 text-emerald-300'
+                }`}
+              >
                 {scanModal.amountText}
               </p>
             )}
