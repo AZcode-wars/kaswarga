@@ -53,10 +53,12 @@ export default function KasTransparencyCard({
   summary,
   entries,
   onTogglePublic,
+  onVoidExpense,
 }: {
   summary: KasSummaryData;
   entries: KasEntryItem[];
   onTogglePublic?: (id: string, nextVal: boolean) => void;
+  onVoidExpense?: (id: string, description: string) => void;
 }) {
   const [showLockInfo, setShowLockInfo] = useState(false);
 
@@ -221,6 +223,17 @@ export default function KasTransparencyCard({
                             }`}
                           >
                             {e.isPublic ? 'Tampil ke Warga' : 'Hanya Internal'}
+                          </button>
+                        )}
+                      {onVoidExpense &&
+                        e.type === 'OUT_EXPENSE' &&
+                        !e.voidedAt && (
+                          <button
+                            type="button"
+                            onClick={() => onVoidExpense(e.id, e.description)}
+                            className="mt-1 ml-2 inline-flex items-center rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 hover:bg-red-100"
+                          >
+                            Batalkan
                           </button>
                         )}
                       {e.voidedAt && (

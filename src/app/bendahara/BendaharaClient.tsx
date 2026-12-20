@@ -38,7 +38,34 @@ interface House {
   qrToken: string;
   activeBalance: number;
   dailyRate: number;
+  isActive?: boolean;
   users: { id: string; name: string; phone: string; role: string }[];
+}
+
+interface ManagedUser {
+  id: string;
+  name: string;
+  phone: string;
+  role: 'WARGA' | 'BENDAHARA';
+  houseId: string | null;
+  isActive: boolean;
+  house: { houseNumber: string } | null;
+}
+
+interface TopupAdminItem {
+  id: string;
+  houseId: string;
+  houseNumber: string;
+  ownerName: string;
+  amount: number;
+  pgFee: number;
+  channel: string;
+  status: 'PENDING' | 'PAID' | 'EXPIRED';
+  pgReference: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdByName: string;
+  createdAt: string;
 }
 
 interface PatrolUser {
@@ -95,6 +122,40 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
   // Form setoran tunai (di dalam Detail Rumah)
   const [cashAmount, setCashAmount] = useState('5000');
+
+  // Edit Rumah & QR
+  const [editHouseNumber, setEditHouseNumber] = useState('');
+  const [editOwnerName, setEditOwnerName] = useState('');
+  const [editDailyRate, setEditDailyRate] = useState('1000');
+  const [savingHouse, setSavingHouse] = useState(false);
+
+  // Jam operasional ronda
+  const [patrolStartHour, setPatrolStartHour] = useState(22);
+  const [patrolEndHour, setPatrolEndHour] = useState(4);
+  const [savingHours, setSavingHours] = useState(false);
+
+  // Daftar Top-Up warga (Bendahara)
+  const [allTopups, setAllTopups] = useState<TopupAdminItem[]>([]);
+  const [topupStatusFilter, setTopupStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'EXPIRED'>('ALL');
+  const [syncingTopupId, setSyncingTopupId] = useState<string | null>(null);
+
+  // Modal Batalkan / Koreksi (pengeluaran atau setoran tunai)
+  const [voidTarget, setVoidTarget] = useState<{
+    kind: 'expense' | 'cash_topup';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [submittingVoid, setSubmittingVoid] = useState(false);
+
+  // Daftar semua akun pengguna
+  const [allUsers, setAllUsers] = useState<ManagedUser[]>([]);
+  const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserPhone, setEditUserPhone] = useState('');
+  const [editUserRole, setEditUserRole] = useState<'WARGA' | 'BENDAHARA'>('WARGA');
+  const [editUserHouseId, setEditUserHouseId] = useState('');
+  const [savingUser, setSavingUser] = useState(false);
 
   // Form jadwal ronda (0 = Ahad, 1 = Senin, ..., 6 = Sabtu)
   const [scheduleDay, setScheduleDay] = useState<number>(1);
@@ -155,17 +216,48 @@ export default function BendaharaClient({ userName }: { userName: string }) {
 
   async function loadSchedules() {
     try {
-      const res = await fetch('/api/schedules');
-      if (res.ok) {
-        const data = await res.json();
+      const [schedRes, hoursRes] = await Promise.all([
+        fetch('/api/schedules'),
+        fetch('/api/settings/patrol-hours'),
+      ]);
+      if (schedRes.ok) {
+        const data = await schedRes.json();
         setSchedules(data.schedules);
         setPatrolUsers(data.users);
       } else {
-        const data = await res.json().catch(() => ({}));
+        const data = await schedRes.json().catch(() => ({}));
         setError(data.error || 'Gagal memuat daftar warga & jadwal ronda.');
+      }
+      if (hoursRes.ok) {
+        const data = await hoursRes.json();
+        setPatrolStartHour(data.startHour);
+        setPatrolEndHour(data.endHour);
       }
     } finally {
       setLoadingSchedules(false);
+    }
+  }
+
+  async function loadUsers() {
+    const res = await fetch('/api/users');
+    if (res.ok) {
+      const data = await res.json();
+      setAllUsers(data.users ?? []);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Gagal memuat daftar akun pengguna.');
+    }
+  }
+
+  async function loadTopups(status = topupStatusFilter) {
+    const qs = status === 'ALL' ? '' : `?status=${status}`;
+    const res = await fetch(`/api/topup${qs}`);
+    if (res.ok) {
+      const data = await res.json();
+      setAllTopups(data.topups ?? []);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Gagal memuat daftar top-up warga.');
     }
   }
 
@@ -194,6 +286,209 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     }
   }
 
+  async function handleSavePatrolHours(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    setSavingHours(true);
+    try {
+      const res = await fetch('/api/settings/patrol-hours', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          startHour: patrolStartHour,
+          endHour: patrolEndHour,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal menyimpan jam operasional ronda.');
+        return;
+      }
+      setMessage(
+        `Jam operasional ronda diperbarui: ${String(data.startHour).padStart(2, '0')}:00 – ${String(data.endHour).padStart(2, '0')}:00 WIB.`
+      );
+    } finally {
+      setSavingHours(false);
+    }
+  }
+
+  async function handleUpdateHouse(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedHouseId) return;
+    setError('');
+    setMessage('');
+    setSavingHouse(true);
+    try {
+      const res = await fetch(`/api/houses/${selectedHouseId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          houseNumber: editHouseNumber,
+          ownerName: editOwnerName,
+          dailyRate: editDailyRate,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal memperbarui data rumah.');
+        return;
+      }
+      setMessage(`Data rumah ${data.house.houseNumber} berhasil diperbarui.`);
+      await loadHouses();
+    } finally {
+      setSavingHouse(false);
+    }
+  }
+
+  async function handleToggleHouseActive(house: House) {
+    setError('');
+    setMessage('');
+    const nextActive = house.isActive === false;
+    const res = await fetch(`/api/houses/${house.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: nextActive }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal mengubah status rumah.');
+      return;
+    }
+    setMessage(
+      nextActive
+        ? `Rumah ${house.houseNumber} diaktifkan kembali.`
+        : `Rumah ${house.houseNumber} diarsipkan (riwayat kas tetap aman).`
+    );
+    await loadHouses();
+  }
+
+  async function handleRegenerateQr(house: House) {
+    if (
+      !window.confirm(
+        `Buat ulang kode QR untuk rumah ${house.houseNumber}? Stiker QR lama tidak akan berlaku lagi dan perlu dicetak ulang.`
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setMessage('');
+    const res = await fetch(`/api/houses/${house.id}/regenerate-qr`, {
+      method: 'POST',
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal membuat ulang kode QR.');
+      return;
+    }
+    setMessage(
+      `Kode QR baru untuk rumah ${house.houseNumber} berhasil dibuat. Silakan cetak ulang stiker QR.`
+    );
+    await loadHouses();
+  }
+
+  async function handleSyncAdminTopup(id: string) {
+    setSyncingTopupId(id);
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch(`/api/topup/${id}/sync`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal memeriksa status top-up.');
+        return;
+      }
+      setMessage(`Status top-up diperiksa: ${data.result?.newStatus ?? 'OK'}.`);
+      await Promise.all([loadTopups(), loadHouses(), loadKas()]);
+    } finally {
+      setSyncingTopupId(null);
+    }
+  }
+
+  async function handleConfirmVoid() {
+    if (!voidTarget || voidReason.trim().length < 3) return;
+    setSubmittingVoid(true);
+    setError('');
+    setMessage('');
+    try {
+      const url =
+        voidTarget.kind === 'expense'
+          ? `/api/kas/${voidTarget.id}/void`
+          : `/api/topup/${voidTarget.id}/void`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: voidReason.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal membatalkan transaksi.');
+        return;
+      }
+      setMessage(
+        voidTarget.kind === 'expense'
+          ? 'Pengeluaran dibatalkan dan saldo dikembalikan lewat catatan koreksi.'
+          : 'Setoran tunai berhasil dibatalkan.'
+      );
+      setVoidTarget(null);
+      setVoidReason('');
+      await Promise.all([loadKas(), loadTopups(), loadHouses()]);
+    } finally {
+      setSubmittingVoid(false);
+    }
+  }
+
+  async function handleSaveEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingUser(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch(`/api/users/${editingUser.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editUserName,
+          phone: editUserPhone,
+          role: editUserRole,
+          houseId: editUserRole === 'WARGA' ? editUserHouseId || null : editUserHouseId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal memperbarui akun.');
+        return;
+      }
+      setMessage(`Akun ${data.user.name} berhasil diperbarui.`);
+      setEditingUser(null);
+      await Promise.all([loadUsers(), loadHouses(), loadSchedules()]);
+    } finally {
+      setSavingUser(false);
+    }
+  }
+
+  async function handleToggleUserActive(u: ManagedUser) {
+    setError('');
+    setMessage('');
+    const res = await fetch(`/api/users/${u.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: !u.isActive }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Gagal mengubah status akun.');
+      return;
+    }
+    setMessage(
+      u.isActive
+        ? `Akun ${u.name} dinonaktifkan.`
+        : `Akun ${u.name} diaktifkan kembali.`
+    );
+    await loadUsers();
+  }
+
   async function handleToggleLedgerPublic(id: string, isPublic: boolean) {
     setError('');
     const res = await fetch(`/api/kas/${id}/visibility`, {
@@ -210,9 +505,13 @@ export default function BendaharaClient({ userName }: { userName: string }) {
   }
 
   useEffect(() => {
-    loadHouses();
-    loadSchedules();
-    loadKas();
+    void Promise.resolve().then(() => {
+      loadHouses();
+      loadSchedules();
+      loadKas();
+      loadUsers();
+      loadTopups('ALL');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -248,6 +547,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     setPhone('');
     await loadHouses();
     await loadSchedules();
+    await loadUsers();
   }
 
   async function handleCashTopup(e: React.FormEvent) {
@@ -459,6 +759,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
     setNewUserPin('123456');
     await loadHouses();
     await loadSchedules();
+    await loadUsers();
   }
 
   async function confirmResetUserPin() {
@@ -701,6 +1002,83 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                   </div>
                 </div>
 
+                {/* Kelola Rumah: Edit Data, Arsipkan, Buat Ulang QR */}
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                  <h3 className="text-sm font-bold text-slate-950">
+                    Kelola Data Rumah & Kode QR
+                  </h3>
+                  <form onSubmit={handleUpdateHouse} className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          No. Rumah
+                        </label>
+                        <input
+                          type="text"
+                          value={editHouseNumber}
+                          onChange={(e) => setEditHouseNumber(e.target.value)}
+                          className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Tarif / Malam (Rp)
+                        </label>
+                        <CurrencyInput
+                          value={editDailyRate}
+                          onChange={setEditDailyRate}
+                          placeholder="1.000"
+                          className="mt-1"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Nama Pemilik / Kepala Keluarga
+                      </label>
+                      <input
+                        type="text"
+                        value={editOwnerName}
+                        onChange={(e) => setEditOwnerName(e.target.value)}
+                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                        required
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingHouse}
+                      className="min-h-[40px] w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {savingHouse ? 'Menyimpan...' : 'Simpan Perubahan Rumah'}
+                    </button>
+                  </form>
+                  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleRegenerateQr(selectedHouse)}
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Buat Ulang Kode QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleHouseActive(selectedHouse)}
+                      className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                        selectedHouse.isActive === false
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {selectedHouse.isActive === false
+                        ? 'Aktifkan Kembali Rumah'
+                        : 'Arsipkan Rumah (Pindah)'}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Terima Setoran Tunai Warga untuk Rumah ini */}
                 <form
                   onSubmit={handleCashTopup}
@@ -902,6 +1280,9 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                       onClick={() => {
                         setMessage('');
                         setError('');
+                        setEditHouseNumber(h.houseNumber);
+                        setEditOwnerName(h.ownerName);
+                        setEditDailyRate(String(h.dailyRate));
                         setSelectedHouseId(h.id);
                       }}
                       className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
@@ -909,6 +1290,11 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                       <div>
                         <p className="font-bold text-slate-950">
                           {h.houseNumber} — {h.ownerName}
+                          {h.isActive === false && (
+                            <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                              Arsip
+                            </span>
+                          )}
                         </p>
                         <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
                           Saldo:{' '}
@@ -936,9 +1322,61 @@ export default function BendaharaClient({ userName }: { userName: string }) {
         {/* TAB 3: Jadwal Ronda */}
         {tab === 'schedules' && (
           <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
+            <div className="space-y-4 md:col-span-5">
+            <form
+              onSubmit={handleSavePatrolHours}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-slate-950">
+                  Jam Operasional Ronda (WIB)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Scan QR rumah hanya diizinkan di rentang jam ini.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Jam Mulai (0–23)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={patrolStartHour}
+                    onChange={(e) => setPatrolStartHour(Number(e.target.value))}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Jam Selesai (0–23)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={patrolEndHour}
+                    onChange={(e) => setPatrolEndHour(Number(e.target.value))}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums"
+                    required
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={savingHours}
+                className="min-h-[40px] w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {savingHours ? 'Menyimpan...' : 'Simpan Jam Ronda'}
+              </button>
+            </form>
+
             <form
               onSubmit={handleAddSchedule}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-5"
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
               <div>
                 <h2 className="text-base font-bold text-slate-950">
@@ -1027,6 +1465,7 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 Tambahkan ke Jadwal ({scheduleUserIds.length})
               </button>
             </form>
+            </div>
 
             <div className="space-y-3 md:col-span-7">
               <h2 className="text-sm font-bold text-slate-950">
@@ -1211,6 +1650,14 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                       summary={kasSummary}
                       entries={kasEntries}
                       onTogglePublic={handleToggleLedgerPublic}
+                      onVoidExpense={(id, desc) => {
+                        setVoidTarget({
+                          kind: 'expense',
+                          id,
+                          label: desc,
+                        });
+                        setVoidReason('');
+                      }}
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
                       <div className="flex items-center gap-2">
@@ -1240,6 +1687,117 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                       >
                         Unduh CSV
                       </a>
+                    </div>
+
+                    {/* Pantauan & Koreksi Top-Up Warga */}
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-slate-950">
+                          Semua Transaksi Top-Up Warga ({allTopups.length})
+                        </h3>
+                        <select
+                          value={topupStatusFilter}
+                          onChange={(e) => {
+                            const val = e.target.value as
+                              | 'ALL'
+                              | 'PENDING'
+                              | 'PAID'
+                              | 'EXPIRED';
+                            setTopupStatusFilter(val);
+                            loadTopups(val);
+                          }}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700"
+                        >
+                          <option value="ALL">Semua Status</option>
+                          <option value="PENDING">PENDING</option>
+                          <option value="PAID">PAID</option>
+                          <option value="EXPIRED">EXPIRED</option>
+                        </select>
+                      </div>
+                      {allTopups.length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                          Belum ada transaksi top-up pada filter ini.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {allTopups.slice(0, 25).map((t) => (
+                            <div
+                              key={t.id}
+                              className="space-y-1.5 py-2.5 text-xs"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-semibold text-slate-900">
+                                    {t.houseNumber} — {t.ownerName}
+                                  </p>
+                                  <p className="text-slate-500">
+                                    {t.channel === 'QRIS_PG' ? 'QRIS' : 'Tunai'}{' '}
+                                    •{' '}
+                                    <span
+                                      className={`font-semibold ${
+                                        t.voidedAt
+                                          ? 'text-red-700'
+                                          : t.status === 'PAID'
+                                            ? 'text-emerald-700'
+                                            : t.status === 'PENDING'
+                                              ? 'text-amber-700'
+                                              : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {t.voidedAt ? 'DIBATALKAN' : t.status}
+                                    </span>{' '}
+                                    •{' '}
+                                    {new Date(t.createdAt).toLocaleString(
+                                      'id-ID'
+                                    )}
+                                  </p>
+                                  {t.voidReason && (
+                                    <p className="text-[11px] text-red-600">
+                                      Alasan: {t.voidReason}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="shrink-0 font-bold text-slate-900 tabular-nums">
+                                  Rp {t.amount.toLocaleString('id-ID')}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {t.channel === 'QRIS_PG' &&
+                                  t.status === 'PENDING' && (
+                                    <button
+                                      type="button"
+                                      disabled={syncingTopupId === t.id}
+                                      onClick={() => handleSyncAdminTopup(t.id)}
+                                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                    >
+                                      {syncingTopupId === t.id
+                                        ? 'Memeriksa...'
+                                        : 'Cek Status'}
+                                    </button>
+                                  )}
+                                {t.channel === 'CASH_BENDAHARA' &&
+                                  t.status === 'PAID' &&
+                                  !t.voidedAt && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVoidTarget({
+                                          kind: 'cash_topup',
+                                          id: t.id,
+                                          label: `Setoran tunai ${t.houseNumber} Rp ${t.amount.toLocaleString('id-ID')}`,
+                                        });
+                                        setVoidReason('');
+                                      }}
+                                      className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                                    >
+                                      Batalkan Setoran
+                                    </button>
+                                  )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )
@@ -1618,6 +2176,10 @@ export default function BendaharaClient({ userName }: { userName: string }) {
                 <h2 className="text-sm font-bold text-slate-950">
                   Buat Akun Pengguna Baru
                 </h2>
+                <p className="text-[11px] text-slate-500">
+                  Satu rumah boleh memiliki beberapa akun anggota keluarga agar
+                  bisa saling bantu top-up dan memantau saldo.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -1708,9 +2270,229 @@ export default function BendaharaClient({ userName }: { userName: string }) {
             </form>
 
             <ChangePinCard />
+
+            {/* Daftar Semua Akun Pengguna */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-950">
+                  Daftar Semua Akun Pengguna ({allUsers.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={loadUsers}
+                  className="text-xs font-semibold text-slate-600 underline hover:text-slate-900"
+                >
+                  Muat Ulang
+                </button>
+              </div>
+              {allUsers.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada akun.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {allUsers.map((u) => (
+                    <div
+                      key={u.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-950">
+                          {u.name}{' '}
+                          {!u.isActive && (
+                            <span className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                              Nonaktif
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-slate-600">
+                          {u.phone} • <strong>{u.role}</strong>
+                          {u.house ? ` • Rumah ${u.house.houseNumber}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingUser(u);
+                            setEditUserName(u.name);
+                            setEditUserPhone(u.phone);
+                            setEditUserRole(u.role);
+                            setEditUserHouseId(u.houseId ?? '');
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResetPinTarget({ id: u.id, name: u.name })
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Reset PIN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUserActive(u)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                            u.isActive
+                              ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                              : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
+
+      {/* Modal Edit Akun */}
+      {editingUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
+        >
+          <form
+            onSubmit={handleSaveEditUser}
+            className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-base font-bold text-slate-950">
+              Edit Akun Pengguna
+            </h3>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Nama Lengkap
+              </label>
+              <input
+                type="text"
+                value={editUserName}
+                onChange={(e) => setEditUserName(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Nomor HP
+              </label>
+              <input
+                type="tel"
+                value={editUserPhone}
+                onChange={(e) => setEditUserPhone(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Peran
+              </label>
+              <select
+                value={editUserRole}
+                onChange={(e) =>
+                  setEditUserRole(e.target.value as 'WARGA' | 'BENDAHARA')
+                }
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                <option value="WARGA">Warga (ikut jadwal ronda)</option>
+                <option value="BENDAHARA">Bendahara / Admin RT</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Rumah (opsional untuk Bendahara)
+              </label>
+              <select
+                value={editUserHouseId}
+                onChange={(e) => setEditUserHouseId(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                <option value="">-- Tidak terhubung --</option>
+                {houses.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.houseNumber} — {h.ownerName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="min-h-[40px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingUser}
+                className="min-h-[40px] rounded-lg bg-slate-900 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {savingUser ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Batalkan / Koreksi */}
+      {voidTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h3 className="text-base font-bold text-slate-950">
+              Batalkan Transaksi
+            </h3>
+            <p className="text-xs text-slate-700">
+              Anda akan membatalkan: <strong>{voidTarget.label}</strong>.
+              Riwayat lama tetap disimpan demi keamanan pembukuan.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Alasan pembatalan (min. 3 karakter)
+              </label>
+              <input
+                type="text"
+                placeholder="Contoh: Salah ketik nominal / salah rumah"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={submittingVoid}
+                onClick={() => {
+                  setVoidTarget(null);
+                  setVoidReason('');
+                }}
+                className="min-h-[40px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={submittingVoid || voidReason.trim().length < 3}
+                onClick={handleConfirmVoid}
+                className="min-h-[40px] rounded-lg bg-red-700 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {submittingVoid ? 'Memproses...' : 'Ya, Batalkan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Konfirmasi Reset PIN */}
       {resetPinTarget && (
