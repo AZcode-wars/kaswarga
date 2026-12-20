@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { UserRole } from '@/generated/prisma';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import { isVercelProduction } from '@/lib/payment-gateway';
 import BendaharaClient from './BendaharaClient';
 import LoadingScreen from '@/components/LoadingScreen';
 
@@ -21,6 +22,7 @@ async function BendaharaGuard() {
       userName={session.name}
       canPatrolToday={canPatrolToday}
       hasHouse={Boolean(session.houseId)}
+      isProduction={isVercelProduction()}
     />
   );
 }

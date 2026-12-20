@@ -14,7 +14,6 @@ import {
   Home,
   LogOut,
   Printer,
-  QrCode,
   RotateCcw,
   ShieldAlert,
   Trash2,
@@ -110,10 +109,12 @@ export default function BendaharaClient({
   userName,
   canPatrolToday = false,
   hasHouse = false,
+  isProduction = false,
 }: {
   userName: string;
   canPatrolToday?: boolean;
   hasHouse?: boolean;
+  isProduction?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>('houses');
@@ -930,20 +931,25 @@ export default function BendaharaClient({
         {(canPatrolToday || hasHouse) && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">
             {canPatrolToday && (
-              <div className="rounded-xl border border-emerald-700 bg-slate-950 p-4 text-white shadow-sm">
-                <div className="flex items-center gap-2 text-emerald-400">
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-2xs">
+                <div className="flex items-center gap-2 text-amber-800">
                   <ShieldAlert className="h-4 w-4 shrink-0" />
                   <p className="text-xs font-bold uppercase tracking-wide">
-                    Jadwal Piket Ronda Aktif
+                    Pengingat Ronda
                   </p>
                 </div>
-                <Link
-                  href="/ronda"
-                  className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-emerald-400"
-                >
-                  <QrCode className="h-4 w-4" />
-                  <span>Buka Mode Patroli Ronda</span>
-                </Link>
+                <p className="mt-1.5 text-sm font-semibold text-amber-950">
+                  Anda terjadwal ronda hari ini.
+                </p>
+                {isProduction && hasHouse && (
+                  <Link
+                    href="/warga"
+                    className="mt-2.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-amber-900 px-3.5 py-1.5 text-xs font-bold text-amber-50 transition-colors hover:bg-amber-800"
+                  >
+                    <Home className="h-3.5 w-3.5" />
+                    <span>Buka Mode Rumah</span>
+                  </Link>
+                )}
               </div>
             )}
             {hasHouse && (
