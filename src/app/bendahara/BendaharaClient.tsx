@@ -1364,34 +1364,59 @@ export default function BendaharaClient({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Jam Mulai (0–23)
+                  <label
+                    htmlFor="patrol-start-time"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Jam Mulai (WIB)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={patrolStartHour}
-                    onChange={(e) => setPatrolStartHour(Number(e.target.value))}
+                    id="patrol-start-time"
+                    type="time"
+                    step={3600}
+                    value={`${String(patrolStartHour).padStart(2, '0')}:00`}
+                    onChange={(e) => {
+                      const h = Number.parseInt(
+                        e.target.value.split(':')[0] ?? '',
+                        10
+                      );
+                      if (!Number.isNaN(h) && h >= 0 && h <= 23) {
+                        setPatrolStartHour(h);
+                      }
+                    }}
                     className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Jam Selesai (0–23)
+                  <label
+                    htmlFor="patrol-end-time"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Jam Selesai (WIB)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={patrolEndHour}
-                    onChange={(e) => setPatrolEndHour(Number(e.target.value))}
+                    id="patrol-end-time"
+                    type="time"
+                    step={3600}
+                    value={`${String(patrolEndHour).padStart(2, '0')}:00`}
+                    onChange={(e) => {
+                      const h = Number.parseInt(
+                        e.target.value.split(':')[0] ?? '',
+                        10
+                      );
+                      if (!Number.isNaN(h) && h >= 0 && h <= 23) {
+                        setPatrolEndHour(h);
+                      }
+                    }}
                     className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums"
                     required
                   />
                 </div>
               </div>
+              <p className="text-[11px] text-slate-500">
+                Disimpan per jam bulat (menit otomatis diset ke :00).
+              </p>
               <button
                 type="submit"
                 disabled={savingHours}
