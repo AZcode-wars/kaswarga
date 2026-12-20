@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
@@ -54,6 +55,7 @@ interface TopupHistoryItem {
 interface WargaClientProps {
   userName: string;
   canPatrolToday: boolean;
+  isBendahara?: boolean;
   paymentMode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION';
   house: {
     id: string;
@@ -71,6 +73,7 @@ type WargaTab = 'home' | 'topup' | 'kas';
 export default function WargaClient({
   userName,
   canPatrolToday,
+  isBendahara = false,
   paymentMode,
   house,
   patrolHistory,
@@ -308,6 +311,16 @@ export default function WargaClient({
       </header>
 
       <main className="space-y-4 p-4">
+        {isBendahara && (
+          <Link
+            href="/bendahara"
+            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-2xs transition-colors hover:bg-slate-100"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Bendahara</span>
+          </Link>
+        )}
+
         {/* Banner Mode Ronda jika terjadwal */}
         {canPatrolToday && (
           <div className="rounded-xl border border-emerald-700 bg-slate-950 p-4 text-white shadow-sm">

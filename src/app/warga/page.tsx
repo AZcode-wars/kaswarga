@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import { UserRole } from '@/generated/prisma';
 import { getPaymentGatewayMode } from '@/lib/payment-gateway';
 import { prisma } from '@/lib/prisma';
 import WargaClient from './WargaClient';
@@ -44,6 +45,7 @@ async function WargaContent() {
     <WargaClient
       userName={session.name}
       canPatrolToday={canPatrolToday}
+      isBendahara={session.role === UserRole.BENDAHARA}
       paymentMode={paymentMode}
       house={
         house
