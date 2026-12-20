@@ -2,6 +2,7 @@ import { after, NextResponse } from 'next/server';
 import {
   LedgerType,
   SourceBucket,
+  UserRole,
 } from '@/generated/prisma';
 import { prisma } from '@/lib/prisma';
 import {
@@ -275,6 +276,67 @@ export async function POST(req: Request) {
     console.error('Patrol scan error:', error);
     return NextResponse.json(
       { error: 'Terjadi kesalahan saat memproses scan ronda.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const canPatrol = await hasPatrolAccessToday(session.userId, session.role);
+  if (!canPatrol) {
+    return NextResponse.json(
+      { error: 'Akses ditolak: Anda tidak terjadwal piket ronda malam ini.' },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const patrolLogId = String(body.patrolLogId ?? '').trim();
+    const rawNotes = String(body.notes ?? '').trim();
+    const notes = rawNotes ? rawNotes.slice(0, 200) : null;
+
+    if (!patrolLogId) {
+      return NextResponse.json(
+        { error: 'ID catatan ronda tidak valid.' },
+        { status: 400 }
+      );
+    }
+
+    const log = await prisma.patrolLog.findUnique({
+      where: { id: patrolLogId },
+      select: { id: true, patrolUserId: true },
+    });
+
+    if (!log) {
+      return NextResponse.json(
+        { error: 'Catatan ronda tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
+
+    if (
+      log.patrolUserId !== session.userId &&
+      session.role !== UserRole.BENDAHARA
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const updated = await prisma.patrolLog.update({
+      where: { id: patrolLogId },
+      data: { notes },
+    });
+
+    return NextResponse.json({ success: true, patrolLog: updated });
+  } catch (error) {
+    console.error('Update patrol notes error:', error);
+    return NextResponse.json(
+      { error: 'Gagal menyimpan catatan ronda.' },
       { status: 500 }
     );
   }

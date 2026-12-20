@@ -151,24 +151,27 @@ export default function RondaClient({
   const [offlineQueue, setOfflineQueue] = useState<QueuedScan[]>([]);
   const [syncingQueue, setSyncingQueue] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const [liveWibTime, setLiveWibTime] = useState('');
   const [scanModal, setScanModal] = useState<{
     kind: 'success' | 'already_scanned' | 'queued';
     title: string;
     detail: string;
     amountText?: string;
+    patrolLogId?: string;
+    queuedClientId?: string;
   } | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const lastScannedTokenRef = useRef<string>('');
-  const notesRef = useRef<string>('');
+  const scanModalOpenRef = useRef(false);
   const statusDataRef = useRef<PatrolStatusResponse | null>(null);
   const syncingRef = useRef(false);
 
   useEffect(() => {
-    notesRef.current = notes;
-  }, [notes]);
+    scanModalOpenRef.current = Boolean(scanModal);
+  }, [scanModal]);
 
   useEffect(() => {
     statusDataRef.current = statusData;
@@ -243,6 +246,7 @@ export default function RondaClient({
         kind: 'queued',
         title: 'Disimpan ke Antrean Offline',
         detail: `Sinyal terputus/lemah. Kode ${qrToken.slice(0, 20)} akan dikirim otomatis saat koneksi kembali.`,
+        queuedClientId: item.clientId,
       });
     },
     [updateQueue]
@@ -366,11 +370,10 @@ export default function RondaClient({
     if (processing) return;
     setProcessing(true);
     setErrorToast(null);
-    const noteValue = notesRef.current.trim() || undefined;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       playBeep(true);
-      enqueueOfflineScan(qrToken, noteValue);
+      enqueueOfflineScan(qrToken);
       setProcessing(false);
       setTimeout(() => {
         lastScannedTokenRef.current = '';
@@ -382,10 +385,7 @@ export default function RondaClient({
       const res = await fetchWithTimeout('/api/patrol/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          qrToken,
-          notes: noteValue,
-        }),
+        body: JSON.stringify({ qrToken }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -403,6 +403,7 @@ export default function RondaClient({
       } else {
         playBeep(true);
         vibrateSuccess();
+        setNotes('');
         setScanModal({
           kind: 'success',
           title: 'Scan Ronda Berhasil',
@@ -411,19 +412,59 @@ export default function RondaClient({
             data.amountCollected > 0
               ? `Dipotong Rp ${data.amountCollected.toLocaleString('id-ID')}`
               : 'Tercatat hadir ronda (Saldo Rp 0)',
+          patrolLogId: data.patrolLog?.id,
         });
-        setNotes('');
         await loadStatus();
       }
     } catch {
       playBeep(false);
-      enqueueOfflineScan(qrToken, noteValue);
+      enqueueOfflineScan(qrToken);
     } finally {
       setProcessing(false);
       setTimeout(() => {
         lastScannedTokenRef.current = '';
       }, 3000);
     }
+  }
+
+  async function handleCloseScanModal() {
+    if (!scanModal) return;
+    const trimmed = notes.trim();
+
+    if (trimmed && scanModal.patrolLogId) {
+      setSavingNote(true);
+      try {
+        const res = await fetchWithTimeout('/api/patrol/scan', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patrolLogId: scanModal.patrolLogId,
+            notes: trimmed,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setErrorToast(data.error || 'Gagal menyimpan catatan.');
+          return;
+        }
+        await loadStatus();
+      } catch {
+        setErrorToast('Sinyal lemah, gagal menyimpan catatan.');
+        return;
+      } finally {
+        setSavingNote(false);
+      }
+    } else if (trimmed && scanModal.queuedClientId) {
+      const updated = readOfflineQueue().map((item) =>
+        item.clientId === scanModal.queuedClientId
+          ? { ...item, notes: trimmed }
+          : item
+      );
+      updateQueue(updated);
+    }
+
+    setNotes('');
+    setScanModal(null);
   }
 
   async function toggleTorch() {
@@ -460,6 +501,7 @@ export default function RondaClient({
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 240, height: 240 } },
         (decodedText) => {
+          if (scanModalOpenRef.current) return;
           if (decodedText === lastScannedTokenRef.current) return;
           lastScannedTokenRef.current = decodedText;
           submitScan(decodedText);
@@ -614,34 +656,6 @@ export default function RondaClient({
             </div>
           </div>
         )}
-
-        {/* Catatan Keamanan Opsional */}
-        <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-slate-300">
-            Catatan Keamanan (opsional, isi sebelum scan)
-          </label>
-          <input
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Contoh: Pagar terkunci aman / lampu teras mati"
-            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-400"
-          />
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {['Aman', 'Pagar terkunci', 'Lampu mati', 'Rumah kosong'].map(
-              (chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setNotes(chip)}
-                  className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-emerald-500 hover:text-emerald-300"
-                >
-                  {chip}
-                </button>
-              )
-            )}
-          </div>
-        </div>
 
         {/* Live Camera QR Scanner + Senter + Kode Manual */}
         <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900 p-3.5">
@@ -914,10 +928,44 @@ export default function RondaClient({
                 {scanModal.amountText}
               </p>
             )}
+            {(scanModal.patrolLogId || scanModal.queuedClientId) && (
+              <div className="mt-4 space-y-2 text-left">
+                <label className="block text-xs font-semibold text-slate-300">
+                  Catatan Patroli (opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Contoh: Pagar terkunci aman / lampu mati"
+                  className="min-h-[42px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {['Aman', 'Pagar terkunci', 'Lampu mati', 'Rumah kosong'].map(
+                    (chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setNotes(chip)}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          notes === chip
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                            : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500 hover:text-emerald-300'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
             <button
               type="button"
-              onClick={() => setScanModal(null)}
-              className={`mt-5 min-h-[48px] w-full rounded-xl py-3 text-sm font-bold transition-colors ${
+              disabled={savingNote}
+              onClick={() => void handleCloseScanModal()}
+              className={`mt-5 min-h-[48px] w-full rounded-xl py-3 text-sm font-bold transition-colors disabled:opacity-50 ${
                 scanModal.kind === 'success'
                   ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                   : scanModal.kind === 'queued'
@@ -925,9 +973,14 @@ export default function RondaClient({
                     : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
               }`}
             >
-              {scanModal.kind === 'success' || scanModal.kind === 'queued'
-                ? 'Lanjut Scan Berikutnya'
-                : 'Tutup'}
+              {savingNote
+                ? 'Menyimpan Catatan...'
+                : notes.trim() &&
+                    (scanModal.patrolLogId || scanModal.queuedClientId)
+                  ? 'Simpan Catatan & Lanjut'
+                  : scanModal.kind === 'success' || scanModal.kind === 'queued'
+                    ? 'Lanjut Scan Berikutnya'
+                    : 'Tutup'}
             </button>
           </div>
         </div>
