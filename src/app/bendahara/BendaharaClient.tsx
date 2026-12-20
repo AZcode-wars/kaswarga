@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   AlertCircle,
@@ -14,10 +15,13 @@ import {
   Home,
   LogOut,
   Printer,
+  QrCode,
   RotateCcw,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import KasTransparencyCard, {
   KasEntryItem,
@@ -102,7 +106,15 @@ interface PayoutItem {
 
 type TabKey = 'houses' | 'accounts' | 'schedules' | 'print' | 'kas';
 
-export default function BendaharaClient({ userName }: { userName: string }) {
+export default function BendaharaClient({
+  userName,
+  canPatrolToday = false,
+  hasHouse = false,
+}: {
+  userName: string;
+  canPatrolToday?: boolean;
+  hasHouse?: boolean;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>('houses');
   const [selectedHouseId, setSelectedHouseId] = useState<string | null>(null);
@@ -936,6 +948,44 @@ export default function BendaharaClient({ userName }: { userName: string }) {
         </header>
 
         <main className="space-y-4 p-4 md:mx-auto md:max-w-5xl md:p-8 print:max-w-none print:p-0">
+        {(canPatrolToday || hasHouse) && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">
+            {canPatrolToday && (
+              <div className="rounded-xl border border-emerald-700 bg-slate-950 p-4 text-white shadow-sm">
+                <div className="flex items-center gap-2 text-emerald-400">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  <p className="text-xs font-bold uppercase tracking-wide">
+                    Jadwal Piket Ronda Aktif
+                  </p>
+                </div>
+                <Link
+                  href="/ronda"
+                  className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-emerald-400"
+                >
+                  <QrCode className="h-4 w-4" />
+                  <span>Buka Mode Patroli Ronda</span>
+                </Link>
+              </div>
+            )}
+            {hasHouse && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Wallet className="h-4 w-4 shrink-0" />
+                  <p className="text-xs font-bold uppercase tracking-wide">
+                    Akun Rumah Pribadi
+                  </p>
+                </div>
+                <Link
+                  href="/warga"
+                  className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
+                >
+                  <Home className="h-4 w-4" />
+                  <span>Buka Saldo Rumah Saya</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
         {message && (
           <div
             role="status"

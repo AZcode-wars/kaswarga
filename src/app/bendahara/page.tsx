@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { UserRole } from '@/generated/prisma';
-import { getSession } from '@/lib/auth';
+import { getSession, hasPatrolAccessToday } from '@/lib/auth';
 import BendaharaClient from './BendaharaClient';
 import LoadingScreen from '@/components/LoadingScreen';
 
@@ -14,7 +14,15 @@ async function BendaharaGuard() {
     redirect('/');
   }
 
-  return <BendaharaClient userName={session.name} />;
+  const canPatrolToday = await hasPatrolAccessToday(session.userId, session.role);
+
+  return (
+    <BendaharaClient
+      userName={session.name}
+      canPatrolToday={canPatrolToday}
+      hasHouse={Boolean(session.houseId)}
+    />
+  );
 }
 
 export default function BendaharaPage() {
