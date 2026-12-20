@@ -661,10 +661,30 @@ export default function RondaClient({
 
         {/* Live Camera QR Scanner + Senter + Kode Manual */}
         <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900 p-3.5">
-          <div
-            id="qr-reader"
-            className="min-h-[48px] w-full overflow-hidden rounded-lg bg-black"
-          />
+          <div className="relative overflow-hidden rounded-lg bg-black">
+            <div id="qr-reader" className="min-h-[48px] w-full" />
+            {scanning && processing && (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute inset-0 z-10"
+              >
+                {/* Garis laser hijau glow bergerak atas-bawah */}
+                <div
+                  className="absolute inset-x-8 h-0.5 rounded-full bg-emerald-400 shadow-[0_0_14px_3px_rgba(52,211,153,0.9)]"
+                  style={{
+                    animation: 'patrol-scan-line 1.4s ease-in-out infinite',
+                  }}
+                />
+                {/* Zona aman bawah: tidak menghalangi viewfinder tengah */}
+                <div className="absolute inset-x-0 bottom-2.5 flex justify-center px-3">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/60 bg-slate-950/85 px-3.5 py-1 text-xs font-bold text-emerald-300 shadow-lg backdrop-blur-xs">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                    <span>Tahan Kamera • Memproses QR...</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
           {!scanning ? (
             <button
               onClick={startCamera}

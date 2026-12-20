@@ -66,6 +66,18 @@ body {
   }
 }
 
+@keyframes patrol-scan-line {
+  0% {
+    top: 12%;
+  }
+  50% {
+    top: 84%;
+  }
+  100% {
+    top: 12%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
