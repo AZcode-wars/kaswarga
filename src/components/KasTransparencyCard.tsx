@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
+import { useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -8,9 +8,9 @@ import {
   Info,
   Lock,
   ShieldCheck,
-} from 'lucide-react';
-import { TonightPatrolData } from './TonightPatrolCard';
-import { formatWibDateTime } from '@/lib/patrol-date';
+} from "lucide-react";
+import { TonightPatrolData } from "./TonightPatrolCard";
+import { formatWibDateTime } from "@/lib/patrol-date";
 
 export interface KasSummaryData {
   uncollected: {
@@ -38,8 +38,8 @@ export interface KasSummaryData {
 
 export interface KasEntryItem {
   id: string;
-  type: 'IN_JIMPITAN' | 'OUT_EXPENSE' | 'PAYOUT_PG' | 'PG_FEE';
-  sourceBucket: 'DIGITAL_PG' | 'CASH_HAND';
+  type: "IN_JIMPITAN" | "OUT_EXPENSE" | "PAYOUT_PG" | "PG_FEE";
+  sourceBucket: "DIGITAL_PG" | "CASH_HAND";
   amount: number;
   description: string;
   receiptUrl: string | null;
@@ -75,22 +75,22 @@ export default function KasTransparencyCard({
             </p>
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-emerald-950 tabular-nums">
-            Rp {summary.availableKas.total.toLocaleString('id-ID')}
+            Rp {summary.availableKas.total.toLocaleString("id-ID")}
           </p>
           {((summary.totals?.pgFee ?? 0) > 0 ||
             (summary.totals?.pendingPayoutPg ?? 0) > 0) && (
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-emerald-800 tabular-nums">
               {(summary.totals?.pgFee ?? 0) > 0 && (
                 <span>
-                  Biaya MDR PG: Rp{' '}
-                  {(summary.totals?.pgFee ?? 0).toLocaleString('id-ID')}
+                  Potongan Biaya MDR Payment Gateaway: Rp{" "}
+                  {(summary.totals?.pgFee ?? 0).toLocaleString("id-ID")}
                 </span>
               )}
               {(summary.totals?.pendingPayoutPg ?? 0) > 0 && (
                 <span>
-                  Payout tertahan: Rp{' '}
+                  Payout tertahan: Rp{" "}
                   {(summary.totals?.pendingPayoutPg ?? 0).toLocaleString(
-                    'id-ID'
+                    "id-ID",
                   )}
                 </span>
               )}
@@ -118,7 +118,7 @@ export default function KasTransparencyCard({
               </button>
               <div
                 className={`absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-200 bg-slate-900 p-2.5 text-[11px] leading-relaxed text-white shadow-lg ${
-                  showLockInfo ? 'block' : 'hidden group-hover:block'
+                  showLockInfo ? "block" : "hidden group-hover:block"
                 }`}
               >
                 Saldo Terkunci adalah uang titipan warga yang sudah masuk
@@ -128,19 +128,19 @@ export default function KasTransparencyCard({
             </div>
           </div>
           <p className="mt-1.5 text-xl font-bold text-amber-950 tabular-nums">
-            Rp {summary.uncollected.total.toLocaleString('id-ID')}
+            Rp {summary.uncollected.total.toLocaleString("id-ID")}
           </p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-amber-900 tabular-nums">
             <span>
-              Di PG:{' '}
+              Di PG:{" "}
               <strong>
-                Rp {summary.uncollected.digitalPg.toLocaleString('id-ID')}
+                Rp {summary.uncollected.digitalPg.toLocaleString("id-ID")}
               </strong>
             </span>
             <span>
-              Cash di Bendahara:{' '}
+              Cash di Bendahara:{" "}
               <strong>
-                Rp {summary.uncollected.cashHand.toLocaleString('id-ID')}
+                Rp {summary.uncollected.cashHand.toLocaleString("id-ID")}
               </strong>
             </span>
           </div>
@@ -158,8 +158,8 @@ export default function KasTransparencyCard({
             {/* Mobile List */}
             <div className="divide-y divide-slate-100 md:hidden">
               {entries.map((e) => {
-                const isIn = e.type === 'IN_JIMPITAN';
-                const isFee = e.type === 'PG_FEE';
+                const isIn = e.type === "IN_JIMPITAN";
+                const isFee = e.type === "PG_FEE";
                 return (
                   <div
                     key={e.id}
@@ -171,7 +171,7 @@ export default function KasTransparencyCard({
                       ) : (
                         <ArrowUpRight
                           className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            isFee ? 'text-amber-600' : 'text-red-600'
+                            isFee ? "text-amber-600" : "text-red-600"
                           }`}
                         />
                       )}
@@ -181,12 +181,12 @@ export default function KasTransparencyCard({
                         </p>
                         <p className="text-slate-500">
                           {isFee
-                            ? 'Biaya MDR PG • '
+                            ? "Biaya MDR PG • "
                             : !isIn && onTogglePublic
-                              ? `${e.sourceBucket === 'DIGITAL_PG' ? 'Digital PG' : 'Cash'} • `
-                              : ''}
-                          {e.recordedByName} •{' '}
-                          {formatWibDateTime(e.createdAt)} WIB
+                              ? `${e.sourceBucket === "DIGITAL_PG" ? "Digital PG" : "Cash"} • `
+                              : ""}
+                          {e.recordedByName} • {formatWibDateTime(e.createdAt)}{" "}
+                          WIB
                         </p>
                         {e.receiptUrl && (
                           <a
@@ -200,22 +200,25 @@ export default function KasTransparencyCard({
                           </a>
                         )}
                         {onTogglePublic &&
-                          (e.type === 'OUT_EXPENSE' || e.type === 'PAYOUT_PG') &&
+                          (e.type === "OUT_EXPENSE" ||
+                            e.type === "PAYOUT_PG") &&
                           !e.voidedAt && (
                             <button
                               type="button"
                               onClick={() => onTogglePublic(e.id, !e.isPublic)}
                               className={`mt-1 ml-2 inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold ${
                                 e.isPublic
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                                  : 'border-slate-300 bg-slate-50 text-slate-600'
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                  : "border-slate-300 bg-slate-50 text-slate-600"
                               }`}
                             >
-                              {e.isPublic ? 'Tampil ke Warga' : 'Hanya Internal'}
+                              {e.isPublic
+                                ? "Tampil ke Warga"
+                                : "Hanya Internal"}
                             </button>
                           )}
                         {onVoidExpense &&
-                          e.type === 'OUT_EXPENSE' &&
+                          e.type === "OUT_EXPENSE" &&
                           !e.voidedAt && (
                             <button
                               type="button"
@@ -227,7 +230,7 @@ export default function KasTransparencyCard({
                           )}
                         {e.voidedAt && (
                           <p className="mt-0.5 text-[10px] font-semibold text-amber-700">
-                            Dibatalkan: {e.voidReason || 'Koreksi'}
+                            Dibatalkan: {e.voidReason || "Koreksi"}
                           </p>
                         )}
                       </div>
@@ -235,13 +238,13 @@ export default function KasTransparencyCard({
                     <span
                       className={`shrink-0 font-bold tabular-nums ${
                         isIn
-                          ? 'text-emerald-700'
+                          ? "text-emerald-700"
                           : isFee
-                            ? 'text-amber-700'
-                            : 'text-red-700'
+                            ? "text-amber-700"
+                            : "text-red-700"
                       }`}
                     >
-                      {isIn ? '+' : '-'}Rp {e.amount.toLocaleString('id-ID')}
+                      {isIn ? "+" : "-"}Rp {e.amount.toLocaleString("id-ID")}
                     </span>
                   </div>
                 );
@@ -262,8 +265,8 @@ export default function KasTransparencyCard({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {entries.map((e) => {
-                    const isIn = e.type === 'IN_JIMPITAN';
-                    const isFee = e.type === 'PG_FEE';
+                    const isIn = e.type === "IN_JIMPITAN";
+                    const isFee = e.type === "PG_FEE";
                     return (
                       <tr key={e.id} className="align-top hover:bg-slate-50/80">
                         <td className="whitespace-nowrap py-3 pr-3 text-slate-500 tabular-nums">
@@ -276,7 +279,7 @@ export default function KasTransparencyCard({
                             ) : (
                               <ArrowUpRight
                                 className={`mt-0.5 h-4 w-4 shrink-0 ${
-                                  isFee ? 'text-amber-600' : 'text-red-600'
+                                  isFee ? "text-amber-600" : "text-red-600"
                                 }`}
                               />
                             )}
@@ -289,7 +292,7 @@ export default function KasTransparencyCard({
                               </p>
                               {e.voidedAt && (
                                 <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
-                                  Dibatalkan: {e.voidReason || 'Koreksi'}
+                                  Dibatalkan: {e.voidReason || "Koreksi"}
                                 </p>
                               )}
                             </div>
@@ -297,21 +300,22 @@ export default function KasTransparencyCard({
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-slate-600">
                           {isFee
-                            ? 'Biaya MDR PG'
-                            : e.sourceBucket === 'DIGITAL_PG'
-                              ? 'Digital PG'
-                              : 'Cash'}
+                            ? "Biaya MDR PG"
+                            : e.sourceBucket === "DIGITAL_PG"
+                              ? "Digital PG"
+                              : "Cash"}
                         </td>
                         <td
                           className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
                             isIn
-                              ? 'text-emerald-700'
+                              ? "text-emerald-700"
                               : isFee
-                                ? 'text-amber-700'
-                                : 'text-red-700'
+                                ? "text-amber-700"
+                                : "text-red-700"
                           }`}
                         >
-                          {isIn ? '+' : '-'}Rp {e.amount.toLocaleString('id-ID')}
+                          {isIn ? "+" : "-"}Rp{" "}
+                          {e.amount.toLocaleString("id-ID")}
                         </td>
                         <td className="py-3 pl-3 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -327,8 +331,8 @@ export default function KasTransparencyCard({
                               </a>
                             )}
                             {onTogglePublic &&
-                              (e.type === 'OUT_EXPENSE' ||
-                                e.type === 'PAYOUT_PG') &&
+                              (e.type === "OUT_EXPENSE" ||
+                                e.type === "PAYOUT_PG") &&
                               !e.voidedAt && (
                                 <button
                                   type="button"
@@ -337,15 +341,15 @@ export default function KasTransparencyCard({
                                   }
                                   className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold ${
                                     e.isPublic
-                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                                      : 'border-slate-300 bg-slate-50 text-slate-600'
+                                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                      : "border-slate-300 bg-slate-50 text-slate-600"
                                   }`}
                                 >
-                                  {e.isPublic ? 'Publik' : 'Internal'}
+                                  {e.isPublic ? "Publik" : "Internal"}
                                 </button>
                               )}
                             {onVoidExpense &&
-                              e.type === 'OUT_EXPENSE' &&
+                              e.type === "OUT_EXPENSE" &&
                               !e.voidedAt && (
                                 <button
                                   type="button"
