@@ -1738,20 +1738,19 @@ export default function BendaharaClient({
                 ) : (
                   <div className="mt-1.5 max-h-52 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2">
                     {patrolUsers.map((u) => {
-                      const existingSchedule = schedules.find(
+                      const alreadyScheduled = schedules.some(
                         (s) => s.userId === u.id
                       );
-                      const alreadyScheduled = Boolean(existingSchedule);
                       const checked = scheduleUserIds.includes(u.id);
                       return (
                         <label
                           key={u.id}
-                          className={`flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                          className={`flex min-h-[40px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
                             alreadyScheduled
-                              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                              ? 'cursor-not-allowed border-emerald-200 bg-emerald-50/70 text-emerald-900 opacity-60'
                               : checked
-                                ? 'border-slate-900 bg-slate-50 text-slate-950'
-                                : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                                ? 'cursor-pointer border-slate-900 bg-slate-50 text-slate-950'
+                                : 'cursor-pointer border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
@@ -1760,7 +1759,7 @@ export default function BendaharaClient({
                               disabled={alreadyScheduled}
                               checked={alreadyScheduled || checked}
                               onChange={() => toggleScheduleUser(u.id)}
-                              className="h-4 w-4 rounded border-slate-300"
+                              className="h-4 w-4 rounded border-slate-300 disabled:cursor-not-allowed"
                             />
                             <span className="font-semibold">
                               {u.name}{' '}
@@ -1769,11 +1768,6 @@ export default function BendaharaClient({
                                 : `(${u.role})`}
                             </span>
                           </div>
-                          {existingSchedule && (
-                            <span className="shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              Terjadwal ({DAY_NAMES_ID[existingSchedule.dayOfWeek]})
-                            </span>
-                          )}
                         </label>
                       );
                     })}
