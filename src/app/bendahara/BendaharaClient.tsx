@@ -927,9 +927,7 @@ export default function BendaharaClient({
           aria-label="Sidebar Bendahara"
           className="flex-1 space-y-1 p-3"
         >
-          {navItems
-          .filter((item) => !item.desktopOnly)
-          .map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = tab === item.key;
             return (
