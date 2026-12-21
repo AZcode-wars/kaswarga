@@ -92,6 +92,9 @@ export async function POST(req: Request) {
       if (!house.isActive) {
         return {
           status: 409 as const,
+          code: 'HOUSE_ARCHIVED' as const,
+          houseNumber: house.houseNumber,
+          ownerName: house.ownerName,
           error: `Rumah ${house.houseNumber} sedang diarsipkan/nonaktif.`,
         };
       }
@@ -109,6 +112,7 @@ export async function POST(req: Request) {
       if (existingScan) {
         return {
           status: 409 as const,
+          code: 'ALREADY_SCANNED' as const,
           error: `Rumah ${house.houseNumber} sudah dipindai pada siklus malam ini.`,
         };
       }
@@ -234,7 +238,14 @@ export async function POST(req: Request) {
 
     if ('error' in result) {
       return NextResponse.json(
-        { error: result.error },
+        {
+          error: result.error,
+          ...('code' in result ? { code: result.code } : {}),
+          ...('houseNumber' in result
+            ? { houseNumber: result.houseNumber }
+            : {}),
+          ...('ownerName' in result ? { ownerName: result.ownerName } : {}),
+        },
         { status: result.status }
       );
     }

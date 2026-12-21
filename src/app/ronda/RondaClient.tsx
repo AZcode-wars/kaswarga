@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
   AlertCircle,
+  Archive,
   ArrowLeft,
   Camera,
   CameraOff,
@@ -154,7 +155,7 @@ export default function RondaClient({
   const [savingNote, setSavingNote] = useState(false);
   const [liveWibTime, setLiveWibTime] = useState('');
   const [scanModal, setScanModal] = useState<{
-    kind: 'success' | 'already_scanned' | 'queued';
+    kind: 'success' | 'already_scanned' | 'archived' | 'queued';
     title: string;
     detail: string;
     amountText?: string;
@@ -407,12 +408,28 @@ export default function RondaClient({
       if (!res.ok) {
         playBeep(false);
         if (res.status === 409) {
-          setScanModal({
-            kind: 'already_scanned',
-            title: 'Rumah Sudah Dipindai',
-            detail:
-              data.error || 'Rumah ini sudah dipindai pada siklus malam ini.',
-          });
+          const isArchived =
+            data.code === 'HOUSE_ARCHIVED' ||
+            /diarsipkan/i.test(String(data.error ?? ''));
+          if (isArchived) {
+            setScanModal({
+              kind: 'archived',
+              title: 'Rumah Diarsipkan',
+              detail: data.houseNumber
+                ? `Rumah ${data.houseNumber}${data.ownerName ? ` — ${data.ownerName}` : ''} sedang berstatus arsip.`
+                : data.error || 'Rumah ini sedang berstatus arsip.',
+              amountText:
+                'Saldo tidak dipotong & tidak masuk ke kas jimpitan',
+            });
+          } else {
+            setScanModal({
+              kind: 'already_scanned',
+              title: 'Rumah Sudah Dipindai',
+              detail:
+                data.error ||
+                'Rumah ini sudah dipindai pada siklus malam ini.',
+            });
+          }
         } else {
           setErrorToast(data.error || 'Scan ditolak.');
         }
@@ -951,13 +968,17 @@ export default function RondaClient({
                   ? 'bg-emerald-500/20 text-emerald-400'
                   : scanModal.kind === 'queued'
                     ? 'bg-sky-500/20 text-sky-400'
-                    : 'bg-amber-500/20 text-amber-400'
+                    : scanModal.kind === 'archived'
+                      ? 'bg-red-500/20 text-red-400'
+                      : 'bg-amber-500/20 text-amber-400'
               }`}
             >
               {scanModal.kind === 'success' ? (
                 <CheckCircle2 className="h-10 w-10" />
               ) : scanModal.kind === 'queued' ? (
                 <CloudOff className="h-10 w-10" />
+              ) : scanModal.kind === 'archived' ? (
+                <Archive className="h-10 w-10" />
               ) : (
                 <AlertCircle className="h-10 w-10" />
               )}
@@ -971,9 +992,11 @@ export default function RondaClient({
             {scanModal.amountText && (
               <p
                 className={`mt-2 inline-block rounded-lg px-3 py-1 text-xs font-bold tabular-nums ${
-                  scanModal.isZeroBalance
-                    ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
-                    : 'bg-emerald-950 text-emerald-300'
+                  scanModal.kind === 'archived'
+                    ? 'border border-red-500/40 bg-red-500/20 text-red-200'
+                    : scanModal.isZeroBalance
+                      ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
+                      : 'bg-emerald-950 text-emerald-300'
                 }`}
               >
                 {scanModal.amountText}
@@ -1021,7 +1044,9 @@ export default function RondaClient({
                   ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                   : scanModal.kind === 'queued'
                     ? 'bg-sky-500 text-slate-950 hover:bg-sky-400'
-                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    : scanModal.kind === 'archived'
+                      ? 'bg-red-500 text-white hover:bg-red-400'
+                      : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
               }`}
             >
               {savingNote

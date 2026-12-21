@@ -1888,6 +1888,7 @@ export default function BendaharaClient({
                           qrToken={h.qrToken}
                           startHour={patrolStartHour}
                           endHour={patrolEndHour}
+                          isActive={h.isActive}
                         />
                       ))}
                     </div>
