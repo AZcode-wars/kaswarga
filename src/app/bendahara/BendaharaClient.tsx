@@ -17,6 +17,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Settings,
   ShieldAlert,
   Trash2,
   UserPlus,
@@ -108,7 +109,7 @@ interface PayoutItem {
   createdAt: string;
 }
 
-type TabKey = 'houses' | 'accounts' | 'schedules' | 'print' | 'kas';
+type TabKey = 'houses' | 'accounts' | 'schedules' | 'print' | 'kas' | 'settings';
 
 export default function BendaharaClient({
   userName,
@@ -851,6 +852,7 @@ export default function BendaharaClient({
     label: string;
     title: string;
     icon: typeof Home;
+    desktopOnly?: boolean;
     onSelect?: () => void;
   }[] = [
     {
@@ -890,6 +892,13 @@ export default function BendaharaClient({
       icon: BookOpen,
       onSelect: () => loadKas(),
     },
+    {
+      key: 'settings',
+      label: 'Pengaturan',
+      title: 'Pengaturan Notifikasi & PIN',
+      icon: Settings,
+      desktopOnly: true,
+    },
   ];
 
   const activeNav = navItems.find((item) => item.key === tab) ?? navItems[0];
@@ -918,7 +927,9 @@ export default function BendaharaClient({
           aria-label="Sidebar Bendahara"
           className="flex-1 space-y-1 p-3"
         >
-          {navItems.map((item) => {
+          {navItems
+          .filter((item) => !item.desktopOnly)
+          .map((item) => {
             const Icon = item.icon;
             const isActive = tab === item.key;
             return (
@@ -2529,14 +2540,13 @@ export default function BendaharaClient({
           </div>
         )}
 
-        {/* TAB 6 (Header): Manajemen Akun & Ganti PIN */}
+        {/* TAB 6 (Header): Manajemen Akun & Tambah Rumah */}
         {tab === 'accounts' && (
           <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-            <div className="space-y-4 md:col-span-6 md:space-y-6 lg:col-span-5">
-              <form
-                onSubmit={handleAddHouse}
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
-              >
+            <form
+              onSubmit={handleAddHouse}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-6 md:p-5"
+            >
                 <div>
                   <h2 className="text-sm font-bold text-slate-950">
                     Tambah Rumah Baru
@@ -2601,7 +2611,7 @@ export default function BendaharaClient({
 
               <form
                 onSubmit={handleCreateUser}
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-6 md:p-5"
               >
               <div>
                 <div className="flex items-center gap-2">
@@ -2702,9 +2712,8 @@ export default function BendaharaClient({
                 Buat Akun
               </button>
             </form>
-            </div>
 
-            <div className="space-y-4 md:col-span-6 lg:col-span-7">
+            <div className="space-y-4 md:hidden">
               <PushNotificationCard />
               <ChangePinCard />
             </div>
@@ -2879,6 +2888,13 @@ export default function BendaharaClient({
                 </>
               )}
             </div>
+          </div>
+        )}
+        {/* TAB 7 (Desktop Only): Pengaturan Notifikasi & PIN */}
+        {tab === 'settings' && (
+          <div className="space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0">
+            <PushNotificationCard />
+            <ChangePinCard />
           </div>
         )}
       </main>
@@ -3162,7 +3178,9 @@ export default function BendaharaClient({
         aria-label="Navigasi Bendahara"
         className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white px-1.5 py-1.5 md:hidden print:hidden"
       >
-        {navItems.map((item) => {
+        {navItems
+          .filter((item) => !item.desktopOnly)
+          .map((item) => {
           const Icon = item.icon;
           const isActive = tab === item.key;
           return (
