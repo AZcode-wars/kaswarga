@@ -855,8 +855,8 @@ export default function BendaharaClient({
   }[] = [
     {
       key: 'houses',
-      label: 'Rumah',
-      title: 'Data Rumah & Jimpitan',
+      label: 'Beranda',
+      title: 'Beranda & Daftar Rumah',
       icon: Home,
       onSelect: () => {
         setSelectedHouseId(null);
@@ -1340,75 +1340,7 @@ export default function BendaharaClient({
                 )
               )}
 
-              <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-                <div className="space-y-4 md:col-span-5 lg:sticky lg:top-24 lg:col-span-4">
-                  <form
-                    onSubmit={handleAddHouse}
-                    className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
-                  >
-                <div>
-                  <h2 className="text-sm font-bold text-slate-950">
-                    Tambah Rumah Baru
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    Saldo awal Rp 0 &amp; tarif default Rp 1.000/malam (diatur
-                    mandiri oleh warga). Klik card rumah di bawah untuk isi
-                    setoran tunai &amp; atur akun.
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Nomor Rumah / Blok <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: C-01"
-                    value={houseNumber}
-                    onChange={(e) => setHouseNumber(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Nama Kepala Keluarga <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: Keluarga Budi"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Nomor HP Warga (Opsional)
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="Contoh: 081234567890"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Jika diisi, otomatis dibuatkan akun login Warga dengan PIN
-                    default <strong>123456</strong>.
-                  </p>
-                </div>
-                <button
-                  type="submit"
-                  disabled={!houseNumber.trim() || !ownerName.trim()}
-                  className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Simpan Rumah
-                </button>
-              </form>
-              </div>
-
-              <div className="space-y-2 md:col-span-7 md:space-y-3 lg:col-span-8">
+              <div className="space-y-2 md:space-y-3">
                 <div className="flex items-center justify-between md:hidden">
                   <h2 className="text-sm font-bold text-slate-950">
                     Daftar Rumah ({loadingHouses ? '...' : houses.length})
@@ -1582,7 +1514,6 @@ export default function BendaharaClient({
                     </div>
                   </>
                 )}
-              </div>
               </div>
             </div>
           );
@@ -2601,10 +2532,77 @@ export default function BendaharaClient({
         {/* TAB 6 (Header): Manajemen Akun & Ganti PIN */}
         {tab === 'accounts' && (
           <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-            <form
-              onSubmit={handleCreateUser}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-6 md:p-5 lg:col-span-5"
-            >
+            <div className="space-y-4 md:col-span-6 md:space-y-6 lg:col-span-5">
+              <form
+                onSubmit={handleAddHouse}
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
+              >
+                <div>
+                  <h2 className="text-sm font-bold text-slate-950">
+                    Tambah Rumah Baru
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Saldo awal Rp 0 &amp; tarif default Rp 1.000/malam (diatur
+                    mandiri oleh warga). Klik rumah di tab{' '}
+                    <strong>Beranda</strong> untuk isi setoran tunai &amp; atur
+                    akun.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nomor Rumah / Blok <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: C-01"
+                    value={houseNumber}
+                    onChange={(e) => setHouseNumber(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nama Kepala Keluarga <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: Keluarga Budi"
+                    value={ownerName}
+                    onChange={(e) => setOwnerName(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nomor HP Warga (Opsional)
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="Contoh: 081234567890"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Jika diisi, otomatis dibuatkan akun login Warga dengan PIN
+                    default <strong>123456</strong>.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={!houseNumber.trim() || !ownerName.trim()}
+                  className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Simpan Rumah
+                </button>
+              </form>
+
+              <form
+                onSubmit={handleCreateUser}
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
+              >
               <div>
                 <div className="flex items-center gap-2">
                   <UserPlus className="h-4 w-4 shrink-0 text-slate-700" />
@@ -2704,6 +2702,7 @@ export default function BendaharaClient({
                 Buat Akun
               </button>
             </form>
+            </div>
 
             <div className="space-y-4 md:col-span-6 lg:col-span-7">
               <PushNotificationCard />
