@@ -345,6 +345,18 @@ export default function RondaClient({
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    const refreshIfVisible = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
+        void loadStatus();
+      }
+    };
+    window.addEventListener('focus', refreshIfVisible);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    const statusTimer = setInterval(refreshIfVisible, 20_000);
+
     const updateClock = () => {
       const formatted = new Intl.DateTimeFormat('id-ID', {
         timeZone: 'Asia/Jakarta',
@@ -359,8 +371,11 @@ export default function RondaClient({
     const timer = setInterval(updateClock, 1000);
     return () => {
       clearInterval(timer);
+      clearInterval(statusTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', refreshIfVisible);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
       if (scannerRef.current && scannerRef.current.isScanning) {
         scannerRef.current.stop().catch(() => {});
       }

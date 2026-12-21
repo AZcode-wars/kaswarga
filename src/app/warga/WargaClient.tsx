@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
@@ -110,17 +110,37 @@ export default function WargaClient({
   const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
   const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
 
-  useEffect(() => {
-    fetch('/api/kas/summary')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) {
-          setKasSummary(data.summary);
-          setKasEntries(data.entries);
-        }
-      })
-      .catch(() => {});
+  const loadKasSummary = useCallback(async () => {
+    try {
+      const res = await fetch('/api/kas/summary');
+      if (res.ok) {
+        const data = await res.json();
+        setKasSummary(data.summary);
+        setKasEntries(data.entries);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadKasSummary());
+  }, [loadKasSummary]);
+
+  useEffect(() => {
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void loadKasSummary();
+        router.refresh();
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [loadKasSummary, router]);
 
   useEffect(() => {
     if (!activeQris || activeQris.status !== 'PENDING') return;
@@ -135,6 +155,7 @@ export default function WargaClient({
           );
           if (data.transaction.status === 'PAID') {
             setToast('Pembayaran berhasil! Saldo sudah bertambah.');
+            void loadKasSummary();
           }
           router.refresh();
         }
@@ -142,7 +163,7 @@ export default function WargaClient({
     }, 3000);
 
     return () => clearInterval(timer);
-  }, [activeQris, router]);
+  }, [activeQris, loadKasSummary, router]);
 
   async function handleSaveRate(e: React.FormEvent) {
     e.preventDefault();
@@ -812,7 +833,10 @@ export default function WargaClient({
         </button>
         <button
           type="button"
-          onClick={() => setTab('kas')}
+          onClick={() => {
+            setTab('kas');
+            void loadKasSummary();
+          }}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
             tab === 'kas'
               ? 'bg-slate-900 text-white'

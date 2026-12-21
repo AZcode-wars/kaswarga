@@ -522,6 +522,24 @@ export default function BendaharaClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const refreshLive = () => {
+      if (document.visibilityState !== 'visible') return;
+      void loadHouses();
+      void loadKas();
+    };
+
+    const timer = setInterval(refreshLive, 25_000);
+    window.addEventListener('focus', refreshLive);
+    document.addEventListener('visibilitychange', refreshLive);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshLive);
+      document.removeEventListener('visibilitychange', refreshLive);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kasPage]);
+
   async function handleLogout() {
     await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -792,7 +810,11 @@ export default function BendaharaClient({
       label: 'Rumah',
       title: 'Data Rumah & Jimpitan',
       icon: Home,
-      onSelect: () => setSelectedHouseId(null),
+      onSelect: () => {
+        setSelectedHouseId(null);
+        void loadHouses();
+        void loadKas();
+      },
     },
     {
       key: 'accounts',
