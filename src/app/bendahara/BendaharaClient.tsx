@@ -15,6 +15,7 @@ import {
   LogOut,
   Printer,
   RotateCcw,
+  Search,
   ShieldAlert,
   Trash2,
   UserPlus,
@@ -122,6 +123,10 @@ export default function BendaharaClient({
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>('houses');
   const [selectedHouseId, setSelectedHouseId] = useState<string | null>(null);
+  const [houseSearch, setHouseSearch] = useState('');
+  const [houseStatusFilter, setHouseStatusFilter] = useState<
+    'ALL' | 'ACTIVE' | 'ARCHIVED'
+  >('ALL');
   const [houses, setHouses] = useState<House[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [patrolUsers, setPatrolUsers] = useState<PatrolUser[]>([]);
@@ -942,8 +947,8 @@ export default function BendaharaClient({
         </header>
 
         {/* Desktop Header */}
-        <header className="hidden md:sticky md:top-0 md:z-10 md:flex md:items-center md:justify-between md:border-b md:border-slate-200 md:bg-white/95 md:px-8 md:py-4 md:backdrop-blur print:hidden">
-          <div>
+        <header className="hidden md:sticky md:top-0 md:z-10 md:flex md:items-center md:justify-between md:gap-4 md:border-b md:border-slate-200 md:bg-white/95 md:px-8 md:py-4 md:backdrop-blur lg:px-10 print:hidden">
+          <div className="min-w-0">
             <h1 className="text-lg font-bold text-slate-950">
               {activeNav.title}
             </h1>
@@ -951,11 +956,38 @@ export default function BendaharaClient({
               Panel Administrasi Bendahara • {userName}
             </p>
           </div>
+          {(canPatrolToday || hasHouse) && (
+            <div className="flex shrink-0 items-center gap-2.5">
+              {canPatrolToday && (
+                <div className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                  <span>Anda terjadwal ronda hari ini</span>
+                  {isProduction && hasHouse && (
+                    <Link
+                      href="/warga"
+                      className="ml-1 rounded-md bg-amber-900 px-2 py-0.5 text-[11px] font-bold text-amber-50 hover:bg-amber-800"
+                    >
+                      Mode Rumah
+                    </Link>
+                  )}
+                </div>
+              )}
+              {hasHouse && (
+                <Link
+                  href="/warga"
+                  className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-900 transition-colors hover:bg-slate-100"
+                >
+                  <Home className="h-3.5 w-3.5 text-slate-700" />
+                  <span>Saldo Rumah Saya</span>
+                </Link>
+              )}
+            </div>
+          )}
         </header>
 
-        <main className="space-y-4 p-4 md:mx-auto md:max-w-5xl md:p-8 print:max-w-none print:p-0">
+        <main className="space-y-4 p-4 md:mx-auto md:max-w-7xl md:px-8 md:py-6 lg:px-10 lg:py-8 print:max-w-none print:p-0">
         {(canPatrolToday || hasHouse) && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:hidden print:hidden">
             {canPatrolToday && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-2xs">
                 <div className="flex items-center gap-2 text-amber-800">
@@ -1015,7 +1047,7 @@ export default function BendaharaClient({
 
           if (selectedHouse) {
             return (
-              <div className="space-y-4">
+              <div className="space-y-4 md:space-y-6">
                 <button
                   type="button"
                   onClick={() => setSelectedHouseId(null)}
@@ -1026,190 +1058,218 @@ export default function BendaharaClient({
                 </button>
 
                 {/* Info Detail Rumah */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 md:p-6">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Detail Rumah
                     </p>
-                    <h2 className="mt-0.5 text-lg font-bold text-slate-950">
+                    <h2 className="mt-0.5 text-lg font-bold text-slate-950 md:text-xl">
                       {selectedHouse.houseNumber} — {selectedHouse.ownerName}
                     </h2>
-                    <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                      Saldo Aktif:{' '}
-                      <strong className="text-slate-950">
-                        Rp {selectedHouse.activeBalance.toLocaleString('id-ID')}
-                      </strong>
-                    </p>
-                    <p className="text-xs text-slate-600 tabular-nums">
-                      Tarif Jimpitan: Rp{' '}
-                      {selectedHouse.dailyRate.toLocaleString('id-ID')}/malam
-                    </p>
-                    <p className="mt-1 font-mono text-[10px] text-slate-400">
+                    <div className="mt-1.5 flex flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
+                      <p className="text-xs text-slate-600 tabular-nums md:text-sm">
+                        Saldo Aktif:{' '}
+                        <strong className="text-slate-950">
+                          Rp {selectedHouse.activeBalance.toLocaleString('id-ID')}
+                        </strong>
+                      </p>
+                      <p className="text-xs text-slate-600 tabular-nums md:text-sm">
+                        Tarif Jimpitan: Rp{' '}
+                        {selectedHouse.dailyRate.toLocaleString('id-ID')}/malam
+                      </p>
+                    </div>
+                    <p className="mt-1.5 font-mono text-[10px] text-slate-400 md:text-xs">
                       {selectedHouse.qrToken}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-100 bg-white p-1.5">
-                    <QRCodeSVG value={selectedHouse.qrToken} size={72} />
+                  <div className="rounded-lg border border-slate-100 bg-white p-1.5 md:p-2">
+                    <div className="md:hidden">
+                      <QRCodeSVG value={selectedHouse.qrToken} size={72} />
+                    </div>
+                    <div className="hidden md:block">
+                      <QRCodeSVG value={selectedHouse.qrToken} size={88} />
+                    </div>
                   </div>
                 </div>
 
-                {/* Kelola Rumah: Edit Data, Arsipkan, Buat Ulang QR */}
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-                  <h3 className="text-sm font-bold text-slate-950">
-                    Kelola Data Rumah & Kode QR
-                  </h3>
-                  <form onSubmit={handleUpdateHouse} className="space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
+                  <div className="space-y-4 md:col-span-7 md:space-y-6">
+                    {/* Kelola Rumah: Edit Data, Arsipkan, Buat Ulang QR */}
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
+                      <h3 className="text-sm font-bold text-slate-950">
+                        Kelola Data Rumah &amp; Kode QR
+                      </h3>
+                      <form onSubmit={handleUpdateHouse} className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2 md:gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              No. Rumah
+                            </label>
+                            <input
+                              type="text"
+                              value={editHouseNumber}
+                              onChange={(e) => setEditHouseNumber(e.target.value)}
+                              className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Tarif / Malam (Rp)
+                            </label>
+                            <input
+                              type="text"
+                              value={`Rp ${Number(editDailyRate || 0).toLocaleString('id-ID')}`}
+                              disabled
+                              readOnly
+                              className="mt-1 min-h-[40px] w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600 tabular-nums"
+                            />
+                            <p className="mt-0.5 text-[10px] text-slate-500">
+                              Diatur sendiri oleh warga
+                            </p>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Nama Pemilik / Kepala Keluarga
+                          </label>
+                          <input
+                            type="text"
+                            value={editOwnerName}
+                            onChange={(e) => setEditOwnerName(e.target.value)}
+                            className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                            required
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={savingHouse}
+                          className="min-h-[40px] w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          {savingHouse ? 'Menyimpan...' : 'Simpan Perubahan Rumah'}
+                        </button>
+                      </form>
+                      <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleRegenerateQr(selectedHouse)}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Buat Ulang Kode QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHouseActive(selectedHouse)}
+                          className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                            selectedHouse.isActive === false
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {selectedHouse.isActive === false
+                            ? 'Aktifkan Kembali Rumah'
+                            : 'Arsipkan Rumah (Pindah)'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Akun Warga Terhubung & Reset PIN */}
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
+                      <h3 className="text-sm font-bold text-slate-950">
+                        Akun Warga Terhubung ({selectedHouse.users.length})
+                      </h3>
+                      {selectedHouse.users.length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                          Belum ada akun warga terhubung ke rumah ini. Buat akun di
+                          tab <strong>Akun</strong>.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {selectedHouse.users.map((u) => (
+                            <div
+                              key={u.id}
+                              className="flex items-center justify-between py-2.5 text-sm"
+                            >
+                              <div>
+                                <p className="font-bold text-slate-950">{u.name}</p>
+                                <p className="text-xs text-slate-600">
+                                  {u.phone} • {u.role}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setResetPinTarget({ id: u.id, name: u.name })
+                                }
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>Reset PIN</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Terima Setoran Tunai Warga untuk Rumah ini */}
+                  <div className="md:col-span-5">
+                    <form
+                      onSubmit={handleCashTopup}
+                      className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Banknote className="h-4 w-4 text-slate-700" />
+                        <h3 className="text-sm font-bold text-slate-950">
+                          Terima Setoran Tunai ({selectedHouse.houseNumber})
+                        </h3>
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Uang tunai dicatat ke dompet warga dan langsung siap
+                        dipindai petugas ronda malam ini.
+                      </p>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-700">
-                          No. Rumah
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Nominal Setoran
                         </label>
-                        <input
-                          type="text"
-                          value={editHouseNumber}
-                          onChange={(e) => setEditHouseNumber(e.target.value)}
-                          className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                        <CurrencyInput
+                          value={cashAmount}
+                          onChange={setCashAmount}
+                          placeholder="5.000"
+                          className="mt-1"
                           required
                         />
                       </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700">
-                          Tarif / Malam (Rp)
-                        </label>
-                        <input
-                          type="text"
-                          value={`Rp ${Number(editDailyRate || 0).toLocaleString('id-ID')}`}
-                          disabled
-                          readOnly
-                          className="mt-1 min-h-[40px] w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600 tabular-nums"
-                        />
-                        <p className="mt-0.5 text-[10px] text-slate-500">
-                          Diatur sendiri oleh warga
-                        </p>
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700">
-                        Nama Pemilik / Kepala Keluarga
-                      </label>
-                      <input
-                        type="text"
-                        value={editOwnerName}
-                        onChange={(e) => setEditOwnerName(e.target.value)}
-                        className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                        required
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={savingHouse}
-                      className="min-h-[40px] w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {savingHouse ? 'Menyimpan...' : 'Simpan Perubahan Rumah'}
-                    </button>
-                  </form>
-                  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleRegenerateQr(selectedHouse)}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Buat Ulang Kode QR</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleHouseActive(selectedHouse)}
-                      className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                        selectedHouse.isActive === false
-                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      {selectedHouse.isActive === false
-                        ? 'Aktifkan Kembali Rumah'
-                        : 'Arsipkan Rumah (Pindah)'}
-                    </button>
+                      <button
+                        type="submit"
+                        disabled={!cashAmount || Number(cashAmount) < 500}
+                        className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Aktifkan Saldo Tunai
+                      </button>
+                    </form>
                   </div>
-                </div>
-
-                {/* Terima Setoran Tunai Warga untuk Rumah ini */}
-                <form
-                  onSubmit={handleCashTopup}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <Banknote className="h-4 w-4 text-slate-700" />
-                    <h3 className="text-sm font-bold text-slate-950">
-                      Terima Setoran Tunai ({selectedHouse.houseNumber})
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    Uang tunai dicatat ke dompet warga dan langsung siap
-                    dipindai petugas ronda malam ini.
-                  </p>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Nominal Setoran
-                    </label>
-                    <CurrencyInput
-                      value={cashAmount}
-                      onChange={setCashAmount}
-                      placeholder="5.000"
-                      className="mt-1"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!cashAmount || Number(cashAmount) < 500}
-                    className="min-h-[48px] w-full rounded-lg bg-slate-900 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Aktifkan Saldo Tunai
-                  </button>
-                </form>
-
-                {/* Akun Warga Terhubung & Reset PIN */}
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-                  <h3 className="text-sm font-bold text-slate-950">
-                    Akun Warga Terhubung ({selectedHouse.users.length})
-                  </h3>
-                  {selectedHouse.users.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      Belum ada akun warga terhubung ke rumah ini. Buat akun di
-                      tab <strong>Akun</strong>.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-slate-100">
-                      {selectedHouse.users.map((u) => (
-                        <div
-                          key={u.id}
-                          className="flex items-center justify-between py-2.5 text-sm"
-                        >
-                          <div>
-                            <p className="font-bold text-slate-950">{u.name}</p>
-                            <p className="text-xs text-slate-600">
-                              {u.phone} • {u.role}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setResetPinTarget({ id: u.id, name: u.name })
-                            }
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Reset PIN</span>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             );
           }
+
+          const filteredHouses = houses.filter((h) => {
+            if (houseStatusFilter === 'ACTIVE' && h.isActive === false) {
+              return false;
+            }
+            if (houseStatusFilter === 'ARCHIVED' && h.isActive !== false) {
+              return false;
+            }
+            const q = houseSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              h.houseNumber.toLowerCase().includes(q) ||
+              h.ownerName.toLowerCase().includes(q)
+            );
+          });
 
           return (
             <div className="space-y-4 md:space-y-6">
@@ -1238,10 +1298,10 @@ export default function BendaharaClient({
               )}
 
               <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-                <div className="space-y-4 md:col-span-5">
+                <div className="space-y-4 md:col-span-5 lg:sticky lg:top-24 lg:col-span-4">
                   <form
                     onSubmit={handleAddHouse}
-                    className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+                    className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5"
                   >
                 <div>
                   <h2 className="text-sm font-bold text-slate-950">
@@ -1305,8 +1365,8 @@ export default function BendaharaClient({
               </form>
               </div>
 
-              <div className="space-y-2 md:col-span-7">
-                <div className="flex items-center justify-between">
+              <div className="space-y-2 md:col-span-7 md:space-y-3 lg:col-span-8">
+                <div className="flex items-center justify-between md:hidden">
                   <h2 className="text-sm font-bold text-slate-950">
                     Daftar Rumah ({loadingHouses ? '...' : houses.length})
                   </h2>
@@ -1327,44 +1387,157 @@ export default function BendaharaClient({
                     ))}
                   </div>
                 ) : (
-                  houses.map((h) => (
-                    <button
-                      key={h.id}
-                      type="button"
-                      onClick={() => {
-                        setError('');
-                        setEditHouseNumber(h.houseNumber);
-                        setEditOwnerName(h.ownerName);
-                        setEditDailyRate(String(h.dailyRate));
-                        setSelectedHouseId(h.id);
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
-                    >
-                      <div>
-                        <p className="font-bold text-slate-950">
-                          {h.houseNumber} — {h.ownerName}
-                          {h.isActive === false && (
-                            <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              Arsip
-                            </span>
-                          )}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                          Saldo:{' '}
-                          <strong className="text-slate-900">
-                            Rp {h.activeBalance.toLocaleString('id-ID')}
-                          </strong>{' '}
-                          • Tarif: Rp {h.dailyRate.toLocaleString('id-ID')}/malam
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="rounded-lg border border-slate-100 bg-white p-1">
-                          <QRCodeSVG value={h.qrToken} size={44} />
+                  <>
+                    {/* Mobile House List */}
+                    <div className="space-y-2 md:hidden">
+                      {houses.map((h) => (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => {
+                            setError('');
+                            setEditHouseNumber(h.houseNumber);
+                            setEditOwnerName(h.ownerName);
+                            setEditDailyRate(String(h.dailyRate));
+                            setSelectedHouseId(h.id);
+                          }}
+                          className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-950">
+                              {h.houseNumber} — {h.ownerName}
+                              {h.isActive === false && (
+                                <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  Arsip
+                                </span>
+                              )}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                              Saldo:{' '}
+                              <strong className="text-slate-900">
+                                Rp {h.activeBalance.toLocaleString('id-ID')}
+                              </strong>{' '}
+                              • Tarif: Rp {h.dailyRate.toLocaleString('id-ID')}/malam
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="rounded-lg border border-slate-100 bg-white p-1">
+                              <QRCodeSVG value={h.qrToken} size={44} />
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Desktop House Table */}
+                    <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white md:block">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
+                        <h2 className="text-sm font-bold text-slate-950">
+                          Daftar Rumah ({filteredHouses.length}
+                          {filteredHouses.length !== houses.length
+                            ? ` dari ${houses.length}`
+                            : ''}
+                          )
+                        </h2>
+                        <div className="flex items-center gap-2">
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                            <input
+                              type="text"
+                              placeholder="Cari rumah / pemilik..."
+                              value={houseSearch}
+                              onChange={(e) => setHouseSearch(e.target.value)}
+                              className="h-8 w-48 rounded-lg border border-slate-300 pl-8 pr-2.5 text-xs"
+                            />
+                          </div>
+                          <select
+                            value={houseStatusFilter}
+                            onChange={(e) =>
+                              setHouseStatusFilter(
+                                e.target.value as 'ALL' | 'ACTIVE' | 'ARCHIVED'
+                              )
+                            }
+                            className="h-8 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold text-slate-700"
+                          >
+                            <option value="ALL">Semua Status</option>
+                            <option value="ACTIVE">Aktif</option>
+                            <option value="ARCHIVED">Arsip</option>
+                          </select>
                         </div>
-                        <ChevronRight className="h-4 w-4 text-slate-400" />
                       </div>
-                    </button>
-                  ))
+                      {filteredHouses.length === 0 ? (
+                        <p className="p-6 text-center text-xs text-slate-500">
+                          Tidak ada rumah yang cocok dengan filter pencarian.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="py-2.5 pl-5 pr-3">No. Rumah</th>
+                                <th className="px-3 py-2.5">Kepala Keluarga</th>
+                                <th className="px-3 py-2.5 text-right">Saldo Aktif</th>
+                                <th className="px-3 py-2.5 text-right">Tarif/Malam</th>
+                                <th className="px-3 py-2.5">Status</th>
+                                <th className="py-2.5 pl-3 pr-5 text-right">QR &amp; Kelola</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {filteredHouses.map((h) => (
+                                <tr
+                                  key={h.id}
+                                  onClick={() => {
+                                    setError('');
+                                    setEditHouseNumber(h.houseNumber);
+                                    setEditOwnerName(h.ownerName);
+                                    setEditDailyRate(String(h.dailyRate));
+                                    setSelectedHouseId(h.id);
+                                  }}
+                                  className="cursor-pointer transition-colors hover:bg-slate-50"
+                                >
+                                  <td className="whitespace-nowrap py-3 pl-5 pr-3 font-bold text-slate-950">
+                                    {h.houseNumber}
+                                  </td>
+                                  <td className="px-3 py-3 font-medium text-slate-800">
+                                    {h.ownerName}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-slate-900 tabular-nums">
+                                    Rp {h.activeBalance.toLocaleString('id-ID')}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-3 text-right text-slate-600 tabular-nums">
+                                    Rp {h.dailyRate.toLocaleString('id-ID')}
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-3">
+                                    {h.isActive === false ? (
+                                      <span className="inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                        Arsip
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                        Aktif
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 pl-3 pr-5">
+                                    <div className="flex items-center justify-end gap-2.5">
+                                      <div className="rounded border border-slate-100 bg-white p-0.5">
+                                        <QRCodeSVG value={h.qrToken} size={32} />
+                                      </div>
+                                      <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                                        <span>Detail</span>
+                                        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                      </span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
               </div>
@@ -1375,7 +1548,7 @@ export default function BendaharaClient({
         {/* TAB 3: Jadwal Ronda */}
         {tab === 'schedules' && (
           <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-            <div className="space-y-4 md:col-span-5">
+            <div className="space-y-4 md:col-span-5 lg:sticky lg:top-24 lg:col-span-4">
             <form
               onSubmit={handleSavePatrolHours}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
@@ -1545,12 +1718,12 @@ export default function BendaharaClient({
             </form>
             </div>
 
-            <div className="space-y-3 md:col-span-7">
+            <div className="space-y-3 md:col-span-7 lg:col-span-8">
               <h2 className="text-sm font-bold text-slate-950">
                 Jadwal Mingguan ({loadingSchedules ? '...' : `${schedules.length} penugasan`})
               </h2>
               {loadingSchedules ? (
-                <div className="space-y-3">
+                <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
                   {[0, 1, 2, 3].map((i) => (
                     <div
                       key={i}
@@ -1572,54 +1745,56 @@ export default function BendaharaClient({
                 </div>
               ) : (
                 <>
-                  {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-                    const daySchedules = schedules.filter(
-                      (s) => s.dayOfWeek === day
-                    );
-                    if (daySchedules.length === 0) return null;
-                    return (
-                      <div
-                        key={day}
-                        className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5"
-                      >
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                          <p className="text-sm font-bold text-slate-950">
-                            {DAY_NAMES_ID[day]}
-                          </p>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                            {daySchedules.length} petugas
-                          </span>
-                        </div>
-                        <div className="divide-y divide-slate-100">
-                          {daySchedules.map((s) => (
-                            <div
-                              key={s.id}
-                              className="flex items-center justify-between py-2 text-xs"
-                            >
-                              <div>
-                                <p className="font-semibold text-slate-900">
-                                  {s.user.name}
-                                </p>
-                                <p className="text-slate-500">
-                                  {s.user.house
-                                    ? `Rumah ${s.user.house.houseNumber}`
-                                    : s.user.role}
-                                </p>
-                              </div>
-                              <button
-                                onClick={() => handleDeleteSchedule(s.id)}
-                                aria-label={`Hapus jadwal ${s.user.name}`}
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-3">
+                    {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+                      const daySchedules = schedules.filter(
+                        (s) => s.dayOfWeek === day
+                      );
+                      if (daySchedules.length === 0) return null;
+                      return (
+                        <div
+                          key={day}
+                          className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 md:p-4"
+                        >
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <p className="text-sm font-bold text-slate-950">
+                              {DAY_NAMES_ID[day]}
+                            </p>
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                              {daySchedules.length} petugas
+                            </span>
+                          </div>
+                          <div className="divide-y divide-slate-100">
+                            {daySchedules.map((s) => (
+                              <div
+                                key={s.id}
+                                className="flex items-center justify-between gap-2 py-2 text-xs"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                <span>Hapus</span>
-                              </button>
-                            </div>
-                          ))}
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-slate-900">
+                                    {s.user.name}
+                                  </p>
+                                  <p className="truncate text-slate-500">
+                                    {s.user.house
+                                      ? `Rumah ${s.user.house.houseNumber}`
+                                      : s.user.role}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() => handleDeleteSchedule(s.id)}
+                                  aria-label={`Hapus jadwal ${s.user.name}`}
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span className="lg:hidden xl:inline">Hapus</span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                   {schedules.length === 0 && (
                     <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
                       Belum ada jadwal ronda terdaftar.
@@ -1634,15 +1809,24 @@ export default function BendaharaClient({
         {/* TAB 4: Cetak Stiker QR */}
         {tab === 'print' && (
           <div className="space-y-4 print:space-y-0">
-            <div className="space-y-2 print:hidden">
+            <div className="space-y-2 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0 md:rounded-xl md:border md:border-slate-200 md:bg-white md:px-5 md:py-4 print:hidden">
+              <div className="hidden md:block">
+                <h2 className="text-sm font-bold text-slate-950">
+                  Cetak Stiker QR Rumah ({houses.length} stiker)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Format otomatis: <strong>A4 Lanskap</strong> (2 stiker ukuran{' '}
+                  <strong>A5</strong> berjejer per halaman PDF).
+                </p>
+              </div>
               <button
                 onClick={() => window.print()}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 md:min-h-[42px] md:w-auto md:px-5 md:py-2"
               >
                 <Printer className="h-4 w-4" />
                 <span>Simpan PDF / Cetak Semua Stiker QR</span>
               </button>
-              <p className="text-center text-[11px] text-slate-600">
+              <p className="text-center text-[11px] text-slate-600 md:hidden">
                 Format otomatis: <strong>A4 Lanskap</strong> (2 stiker ukuran{' '}
                 <strong>A5</strong> berjejer per halaman PDF).
               </p>
@@ -1692,7 +1876,7 @@ export default function BendaharaClient({
         {/* TAB 5: Buku Kas, Payout PG & Pengeluaran */}
         {tab === 'kas' && (
           <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
-            <div className="md:col-span-7">
+            <div className="md:col-span-7 lg:col-span-8">
               {loadingKas ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
@@ -1799,82 +1983,174 @@ export default function BendaharaClient({
                           Belum ada transaksi top-up pada filter ini.
                         </p>
                       ) : (
-                        <div className="divide-y divide-slate-100">
-                          {allTopups.slice(0, 25).map((t) => (
-                            <div
-                              key={t.id}
-                              className="space-y-1.5 py-2.5 text-xs"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <p className="font-semibold text-slate-900">
-                                    {t.houseNumber} — {t.ownerName}
-                                  </p>
-                                  <p className="text-slate-500">
-                                    {t.channel === 'QRIS_PG' ? 'QRIS' : 'Tunai'}{' '}
-                                    •{' '}
-                                    <span
-                                      className={`font-semibold ${
-                                        t.voidedAt
-                                          ? 'text-red-700'
-                                          : t.status === 'PAID'
-                                            ? 'text-emerald-700'
-                                            : t.status === 'PENDING'
-                                              ? 'text-amber-700'
-                                              : 'text-slate-500'
-                                      }`}
-                                    >
-                                      {t.voidedAt ? 'DIBATALKAN' : t.status}
-                                    </span>{' '}
-                                    •{' '}
-                                    {formatWibDateTime(t.createdAt)} WIB
-                                  </p>
-                                  {t.voidReason && (
-                                    <p className="text-[11px] text-red-600">
-                                      Alasan: {t.voidReason}
+                        <>
+                          {/* Mobile Top-Up List */}
+                          <div className="divide-y divide-slate-100 md:hidden">
+                            {allTopups.slice(0, 25).map((t) => (
+                              <div
+                                key={t.id}
+                                className="space-y-1.5 py-2.5 text-xs"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <p className="font-semibold text-slate-900">
+                                      {t.houseNumber} — {t.ownerName}
                                     </p>
-                                  )}
+                                    <p className="text-slate-500">
+                                      {t.channel === 'QRIS_PG' ? 'QRIS' : 'Tunai'}{' '}
+                                      •{' '}
+                                      <span
+                                        className={`font-semibold ${
+                                          t.voidedAt
+                                            ? 'text-red-700'
+                                            : t.status === 'PAID'
+                                              ? 'text-emerald-700'
+                                              : t.status === 'PENDING'
+                                                ? 'text-amber-700'
+                                                : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {t.voidedAt ? 'DIBATALKAN' : t.status}
+                                      </span>{' '}
+                                      •{' '}
+                                      {formatWibDateTime(t.createdAt)} WIB
+                                    </p>
+                                    {t.voidReason && (
+                                      <p className="text-[11px] text-red-600">
+                                        Alasan: {t.voidReason}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <span className="shrink-0 font-bold text-slate-900 tabular-nums">
+                                    Rp {t.amount.toLocaleString('id-ID')}
+                                  </span>
                                 </div>
-                                <span className="shrink-0 font-bold text-slate-900 tabular-nums">
-                                  Rp {t.amount.toLocaleString('id-ID')}
-                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {t.channel === 'QRIS_PG' &&
+                                    t.status === 'PENDING' && (
+                                      <button
+                                        type="button"
+                                        disabled={syncingTopupId === t.id}
+                                        onClick={() => handleSyncAdminTopup(t.id)}
+                                        className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                      >
+                                        {syncingTopupId === t.id
+                                          ? 'Memeriksa...'
+                                          : 'Cek Status'}
+                                      </button>
+                                    )}
+                                  {t.channel === 'CASH_BENDAHARA' &&
+                                    t.status === 'PAID' &&
+                                    !t.voidedAt && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setVoidTarget({
+                                            kind: 'cash_topup',
+                                            id: t.id,
+                                            label: `Setoran tunai ${t.houseNumber} Rp ${t.amount.toLocaleString('id-ID')}`,
+                                          });
+                                          setVoidReason('');
+                                        }}
+                                        className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                                      >
+                                        Batalkan Setoran
+                                      </button>
+                                    )}
+                                </div>
                               </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {t.channel === 'QRIS_PG' &&
-                                  t.status === 'PENDING' && (
-                                    <button
-                                      type="button"
-                                      disabled={syncingTopupId === t.id}
-                                      onClick={() => handleSyncAdminTopup(t.id)}
-                                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                                    >
-                                      {syncingTopupId === t.id
-                                        ? 'Memeriksa...'
-                                        : 'Cek Status'}
-                                    </button>
-                                  )}
-                                {t.channel === 'CASH_BENDAHARA' &&
-                                  t.status === 'PAID' &&
-                                  !t.voidedAt && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setVoidTarget({
-                                          kind: 'cash_topup',
-                                          id: t.id,
-                                          label: `Setoran tunai ${t.houseNumber} Rp ${t.amount.toLocaleString('id-ID')}`,
-                                        });
-                                        setVoidReason('');
-                                      }}
-                                      className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
-                                    >
-                                      Batalkan Setoran
-                                    </button>
-                                  )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+
+                          {/* Desktop Top-Up Table */}
+                          <div className="hidden overflow-x-auto md:block">
+                            <table className="w-full border-collapse text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                  <th className="py-2.5 pr-3">Waktu (WIB)</th>
+                                  <th className="px-3 py-2.5">Rumah / Pemilik</th>
+                                  <th className="px-3 py-2.5">Kanal</th>
+                                  <th className="px-3 py-2.5">Status</th>
+                                  <th className="px-3 py-2.5 text-right">Nominal</th>
+                                  <th className="py-2.5 pl-3 text-right">Aksi</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {allTopups.slice(0, 25).map((t) => (
+                                  <tr key={t.id} className="align-top hover:bg-slate-50/80">
+                                    <td className="whitespace-nowrap py-2.5 pr-3 text-slate-500 tabular-nums">
+                                      {formatWibDateTime(t.createdAt)}
+                                    </td>
+                                    <td className="px-3 py-2.5">
+                                      <p className="font-semibold text-slate-900">
+                                        {t.houseNumber} — {t.ownerName}
+                                      </p>
+                                      {t.voidReason && (
+                                        <p className="text-[11px] text-red-600">
+                                          Alasan: {t.voidReason}
+                                        </p>
+                                      )}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                      {t.channel === 'QRIS_PG' ? 'QRIS' : 'Tunai'}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5">
+                                      <span
+                                        className={`font-semibold ${
+                                          t.voidedAt
+                                            ? 'text-red-700'
+                                            : t.status === 'PAID'
+                                              ? 'text-emerald-700'
+                                              : t.status === 'PENDING'
+                                                ? 'text-amber-700'
+                                                : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {t.voidedAt ? 'DIBATALKAN' : t.status}
+                                      </span>
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">
+                                      Rp {t.amount.toLocaleString('id-ID')}
+                                    </td>
+                                    <td className="whitespace-nowrap py-2.5 pl-3 text-right">
+                                      {t.channel === 'QRIS_PG' &&
+                                        t.status === 'PENDING' && (
+                                          <button
+                                            type="button"
+                                            disabled={syncingTopupId === t.id}
+                                            onClick={() => handleSyncAdminTopup(t.id)}
+                                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                          >
+                                            {syncingTopupId === t.id
+                                              ? 'Memeriksa...'
+                                              : 'Cek Status'}
+                                          </button>
+                                        )}
+                                      {t.channel === 'CASH_BENDAHARA' &&
+                                        t.status === 'PAID' &&
+                                        !t.voidedAt && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setVoidTarget({
+                                                kind: 'cash_topup',
+                                                id: t.id,
+                                                label: `Setoran tunai ${t.houseNumber} Rp ${t.amount.toLocaleString('id-ID')}`,
+                                              });
+                                              setVoidReason('');
+                                            }}
+                                            className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                                          >
+                                            Batalkan Setoran
+                                          </button>
+                                        )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1882,7 +2158,7 @@ export default function BendaharaClient({
               )}
             </div>
 
-            <div className="space-y-4 md:col-span-5">
+            <div className="space-y-4 md:col-span-5 lg:col-span-4">
             {/* Form Pengajuan Payout PG dengan Guardrail */}
             <form
               onSubmit={handlePayoutPg}
@@ -2244,10 +2520,10 @@ export default function BendaharaClient({
 
         {/* TAB 6 (Header): Manajemen Akun & Ganti PIN */}
         {tab === 'accounts' && (
-          <div className="space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0">
+          <div className="space-y-4 md:grid md:grid-cols-12 md:items-start md:gap-6 md:space-y-0">
             <form
               onSubmit={handleCreateUser}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-6 md:p-5 lg:col-span-5"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -2349,13 +2625,13 @@ export default function BendaharaClient({
               </button>
             </form>
 
-            <div className="space-y-4">
+            <div className="space-y-4 md:col-span-6 lg:col-span-7">
               <PushNotificationCard />
               <ChangePinCard />
             </div>
 
             {/* Daftar Semua Akun Pengguna */}
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-2">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 md:col-span-12 md:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-950">
                   Daftar Semua Akun Pengguna ({allUsers.length})
@@ -2371,64 +2647,157 @@ export default function BendaharaClient({
               {allUsers.length === 0 ? (
                 <p className="text-xs text-slate-500">Belum ada akun.</p>
               ) : (
-                <div className="divide-y divide-slate-100">
-                  {allUsers.map((u) => (
-                    <div
-                      key={u.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
-                    >
-                      <div>
-                        <p className="font-bold text-slate-950">
-                          {u.name}{' '}
-                          {!u.isActive && (
-                            <span className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              Nonaktif
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-slate-600">
-                          {u.phone} • <strong>{u.role}</strong>
-                          {u.house ? ` • Rumah ${u.house.houseNumber}` : ''}
-                        </p>
+                <>
+                  {/* Mobile User List */}
+                  <div className="divide-y divide-slate-100 md:hidden">
+                    {allUsers.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-950">
+                            {u.name}{' '}
+                            {!u.isActive && (
+                              <span className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                Nonaktif
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-slate-600">
+                            {u.phone} • <strong>{u.role}</strong>
+                            {u.house ? ` • Rumah ${u.house.houseNumber}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingUser(u);
+                              setEditUserName(u.name);
+                              setEditUserPhone(u.phone);
+                              setEditUserRole(u.role);
+                              setEditUserHouseId(u.houseId ?? '');
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setResetPinTarget({ id: u.id, name: u.name })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Reset PIN
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserActive(u)}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                              u.isActive
+                                ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingUser(u);
-                            setEditUserName(u.name);
-                            setEditUserPhone(u.phone);
-                            setEditUserRole(u.role);
-                            setEditUserHouseId(u.houseId ?? '');
-                          }}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setResetPinTarget({ id: u.id, name: u.name })
-                          }
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Reset PIN
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserActive(u)}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                            u.isActive
-                              ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
-                              : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          }`}
-                        >
-                          {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop User Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          <th className="py-2.5 pl-3 pr-3">Nama Lengkap</th>
+                          <th className="px-3 py-2.5">Nomor HP</th>
+                          <th className="px-3 py-2.5">Peran</th>
+                          <th className="px-3 py-2.5">Rumah</th>
+                          <th className="px-3 py-2.5">Status</th>
+                          <th className="py-2.5 pl-3 pr-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {allUsers.map((u) => (
+                          <tr key={u.id} className="hover:bg-slate-50/80">
+                            <td className="py-3 pl-3 pr-3 font-bold text-slate-950">
+                              {u.name}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-slate-700 tabular-nums">
+                              {u.phone}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  u.role === 'BENDAHARA'
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {u.role}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                              {u.house ? `Rumah ${u.house.houseNumber}` : '—'}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3">
+                              {u.isActive ? (
+                                <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                  Aktif
+                                </span>
+                              ) : (
+                                <span className="inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  Nonaktif
+                                </span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pl-3 pr-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingUser(u);
+                                    setEditUserName(u.name);
+                                    setEditUserPhone(u.phone);
+                                    setEditUserRole(u.role);
+                                    setEditUserHouseId(u.houseId ?? '');
+                                  }}
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setResetPinTarget({ id: u.id, name: u.name })
+                                  }
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Reset PIN
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleUserActive(u)}
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                    u.isActive
+                                      ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                      : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -2444,7 +2813,7 @@ export default function BendaharaClient({
         >
           <form
             onSubmit={handleSaveEditUser}
-            className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+            className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl md:max-w-md md:p-6"
           >
             <h3 className="text-base font-bold text-slate-950">
               Edit Akun Pengguna
@@ -2532,7 +2901,7 @@ export default function BendaharaClient({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
         >
-          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl md:max-w-md md:p-6">
             <h3 className="text-base font-bold text-slate-950">
               Batalkan Transaksi
             </h3>
@@ -2584,7 +2953,7 @@ export default function BendaharaClient({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl md:max-w-md md:p-6">
             <div className="flex items-center gap-2.5 text-amber-700">
               <AlertCircle className="h-5 w-5 shrink-0" />
               <h3 className="text-base font-bold text-slate-950">
