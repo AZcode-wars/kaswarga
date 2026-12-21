@@ -13,14 +13,18 @@ import {
   ChevronRight,
   Home,
   Info,
+  KeyRound,
   LogOut,
+  Pencil,
   Printer,
   RotateCcw,
   Search,
   Settings,
   ShieldAlert,
   Trash2,
+  UserCheck,
   UserPlus,
+  UserX,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -58,6 +62,7 @@ interface ManagedUser {
   role: 'WARGA' | 'BENDAHARA';
   houseId: string | null;
   isActive: boolean;
+  createdAt?: string;
   house: { houseNumber: string } | null;
 }
 
@@ -2804,6 +2809,7 @@ export default function BendaharaClient({
                           <th className="px-3 py-2.5">Peran</th>
                           <th className="px-3 py-2.5">Rumah</th>
                           <th className="px-3 py-2.5">Status</th>
+                          <th className="px-3 py-2.5">Daftar Pada</th>
                           <th className="py-2.5 pl-3 pr-3 text-right">Aksi</th>
                         </tr>
                       </thead>
@@ -2841,10 +2847,17 @@ export default function BendaharaClient({
                                 </span>
                               )}
                             </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-slate-500 tabular-nums">
+                              {u.createdAt
+                                ? `${formatWibDateTime(u.createdAt)} WIB`
+                                : '—'}
+                            </td>
                             <td className="whitespace-nowrap py-2.5 pl-3 pr-3 text-right">
                               <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
+                                  title={`Edit ${u.name}`}
+                                  aria-label={`Edit ${u.name}`}
                                   onClick={() => {
                                     setEditingUser(u);
                                     setEditUserName(u.name);
@@ -2852,29 +2865,45 @@ export default function BendaharaClient({
                                     setEditUserRole(u.role);
                                     setEditUserHouseId(u.houseId ?? '');
                                   }}
-                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                                 >
-                                  Edit
+                                  <Pencil className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
+                                  title={`Reset PIN ${u.name}`}
+                                  aria-label={`Reset PIN ${u.name}`}
                                   onClick={() =>
                                     setResetPinTarget({ id: u.id, name: u.name })
                                   }
-                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                                 >
-                                  Reset PIN
+                                  <KeyRound className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
+                                  title={
+                                    u.isActive
+                                      ? `Nonaktifkan ${u.name}`
+                                      : `Aktifkan ${u.name}`
+                                  }
+                                  aria-label={
+                                    u.isActive
+                                      ? `Nonaktifkan ${u.name}`
+                                      : `Aktifkan ${u.name}`
+                                  }
                                   onClick={() => handleToggleUserActive(u)}
-                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${
                                     u.isActive
                                       ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
                                       : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                                   }`}
                                 >
-                                  {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                                  {u.isActive ? (
+                                    <UserX className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                  )}
                                 </button>
                               </div>
                             </td>
