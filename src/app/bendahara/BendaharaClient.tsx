@@ -12,6 +12,7 @@ import {
   CalendarDays,
   ChevronRight,
   Home,
+  Info,
   LogOut,
   Printer,
   RotateCcw,
@@ -153,6 +154,18 @@ export default function BendaharaClient({
   const [patrolStartHour, setPatrolStartHour] = useState(22);
   const [patrolEndHour, setPatrolEndHour] = useState(4);
   const [savingHours, setSavingHours] = useState(false);
+  const [showPatrolHoursInfo, setShowPatrolHoursInfo] = useState(false);
+  const [showScheduleInfo, setShowScheduleInfo] = useState(false);
+  const [addingSchedule, setAddingSchedule] = useState(false);
+  const [confirmAddScheduleOpen, setConfirmAddScheduleOpen] = useState(false);
+  const [deleteScheduleTarget, setDeleteScheduleTarget] = useState<{
+    id: string;
+    userName: string;
+    dayName: string;
+  } | null>(null);
+  const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(
+    null
+  );
 
   // Daftar Top-Up warga (Bendahara)
   const [allTopups, setAllTopups] = useState<TopupAdminItem[]>([]);
@@ -611,6 +624,35 @@ export default function BendaharaClient({
     );
   }
 
+  async function submitAddSchedule() {
+    setError('');
+    setAddingSchedule(true);
+    try {
+      const res = await fetch('/api/schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dayOfWeek: scheduleDay,
+          userIds: scheduleUserIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal menambah jadwal.');
+        return;
+      }
+      setToast(
+        `${data.addedCount ?? scheduleUserIds.length} petugas berhasil ditambahkan ke hari ${DAY_NAMES_ID[scheduleDay]}.`
+      );
+      setScheduleUserIds([]);
+      setConfirmAddScheduleOpen(false);
+      await loadSchedules();
+      router.refresh();
+    } finally {
+      setAddingSchedule(false);
+    }
+  }
+
   async function handleAddSchedule(e: React.FormEvent) {
     e.preventDefault();
     setError('');
@@ -618,36 +660,37 @@ export default function BendaharaClient({
       setError('Centang minimal satu warga / petugas untuk dijadwalkan.');
       return;
     }
-    const res = await fetch('/api/schedules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        dayOfWeek: scheduleDay,
-        userIds: scheduleUserIds,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Gagal menambah jadwal.');
+    const dayHasExistingSchedule = schedules.some(
+      (s) => s.dayOfWeek === scheduleDay
+    );
+    if (dayHasExistingSchedule) {
+      setConfirmAddScheduleOpen(true);
       return;
     }
-    setToast(
-      `${data.addedCount ?? scheduleUserIds.length} petugas berhasil ditambahkan ke hari ${DAY_NAMES_ID[scheduleDay]}.`
-    );
-    setScheduleUserIds([]);
-    await loadSchedules();
-    router.refresh();
+    await submitAddSchedule();
   }
 
-  async function handleDeleteSchedule(id: string) {
+  async function confirmDeleteSchedule() {
+    if (!deleteScheduleTarget) return;
     setError('');
-    const res = await fetch(`/api/schedules?id=${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      await loadSchedules();
-      router.refresh();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Gagal menghapus jadwal ronda.');
+    setDeletingScheduleId(deleteScheduleTarget.id);
+    try {
+      const res = await fetch(`/api/schedules?id=${deleteScheduleTarget.id}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setToast(
+          `${deleteScheduleTarget.userName} dihapus dari jadwal hari ${deleteScheduleTarget.dayName}.`
+        );
+        setDeleteScheduleTarget(null);
+        await loadSchedules();
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Gagal menghapus jadwal ronda.');
+      }
+    } finally {
+      setDeletingScheduleId(null);
     }
   }
 
@@ -1553,13 +1596,28 @@ export default function BendaharaClient({
               onSubmit={handleSavePatrolHours}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
-              <div>
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-950">
                   Jam Operasional Ronda (WIB)
                 </h2>
-                <p className="text-xs text-slate-600">
-                  Scan QR rumah hanya diizinkan di rentang jam ini.
-                </p>
+                <div className="group relative shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Keterangan Jam Operasional Ronda"
+                    onClick={() => setShowPatrolHoursInfo((v) => !v)}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <Info className="h-4 w-4" />
+                  </button>
+                  <div
+                    className={`absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-200 bg-slate-900 p-2.5 text-[11px] leading-relaxed text-white shadow-lg ${
+                      showPatrolHoursInfo ? 'block' : 'hidden group-hover:block'
+                    }`}
+                  >
+                    Scan QR rumah hanya diizinkan di rentang jam ini. Disimpan
+                    per jam bulat (menit otomatis diset ke :00).
+                  </div>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1613,9 +1671,6 @@ export default function BendaharaClient({
                   />
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500">
-                Disimpan per jam bulat (menit otomatis diset ke :00).
-              </p>
               <button
                 type="submit"
                 disabled={savingHours}
@@ -1629,14 +1684,30 @@ export default function BendaharaClient({
               onSubmit={handleAddSchedule}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
-              <div>
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-950">
                   Atur Jadwal Ronda Mingguan
                 </h2>
-                <p className="text-xs text-slate-600">
-                  Akses Mode Ronda terbuka otomatis setiap minggu pada hari
-                  piket warga (hingga pukul {String(patrolEndHour).padStart(2, '0')}:00 WIB dini hari berikutnya).
-                </p>
+                <div className="group relative shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Keterangan Jadwal Ronda Mingguan"
+                    onClick={() => setShowScheduleInfo((v) => !v)}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <Info className="h-4 w-4" />
+                  </button>
+                  <div
+                    className={`absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-200 bg-slate-900 p-2.5 text-[11px] leading-relaxed text-white shadow-lg ${
+                      showScheduleInfo ? 'block' : 'hidden group-hover:block'
+                    }`}
+                  >
+                    Akses Mode Ronda terbuka otomatis setiap minggu pada hari
+                    piket warga (hingga pukul{' '}
+                    {String(patrolEndHour).padStart(2, '0')}:00 WIB dini hari
+                    berikutnya).
+                  </div>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -1667,14 +1738,15 @@ export default function BendaharaClient({
                 ) : (
                   <div className="mt-1.5 max-h-52 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2">
                     {patrolUsers.map((u) => {
-                      const alreadyScheduled = schedules.some(
-                        (s) => s.dayOfWeek === scheduleDay && s.userId === u.id
+                      const existingSchedule = schedules.find(
+                        (s) => s.userId === u.id
                       );
+                      const alreadyScheduled = Boolean(existingSchedule);
                       const checked = scheduleUserIds.includes(u.id);
                       return (
                         <label
                           key={u.id}
-                          className={`flex min-h-[40px] cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs transition-colors ${
+                          className={`flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
                             alreadyScheduled
                               ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
                               : checked
@@ -1697,9 +1769,9 @@ export default function BendaharaClient({
                                 : `(${u.role})`}
                             </span>
                           </div>
-                          {alreadyScheduled && (
-                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              Terjadwal
+                          {existingSchedule && (
+                            <span className="shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              Terjadwal ({DAY_NAMES_ID[existingSchedule.dayOfWeek]})
                             </span>
                           )}
                         </label>
@@ -1710,10 +1782,12 @@ export default function BendaharaClient({
               </div>
               <button
                 type="submit"
-                disabled={scheduleUserIds.length === 0}
+                disabled={scheduleUserIds.length === 0 || addingSchedule}
                 className="min-h-[44px] w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Tambahkan ke Jadwal ({scheduleUserIds.length})
+                {addingSchedule
+                  ? 'Menambahkan...'
+                  : `Tambahkan ke Jadwal (${scheduleUserIds.length})`}
               </button>
             </form>
             </div>
@@ -1781,12 +1855,24 @@ export default function BendaharaClient({
                                   </p>
                                 </div>
                                 <button
-                                  onClick={() => handleDeleteSchedule(s.id)}
+                                  type="button"
+                                  disabled={deletingScheduleId === s.id}
+                                  onClick={() =>
+                                    setDeleteScheduleTarget({
+                                      id: s.id,
+                                      userName: s.user.name,
+                                      dayName: DAY_NAMES_ID[day],
+                                    })
+                                  }
                                   aria-label={`Hapus jadwal ${s.user.name}`}
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Hapus</span>
+                                  <span>
+                                    {deletingScheduleId === s.id
+                                      ? 'Menghapus...'
+                                      : 'Hapus'}
+                                  </span>
                                 </button>
                               </div>
                             ))}
@@ -2940,6 +3026,90 @@ export default function BendaharaClient({
                 className="min-h-[40px] rounded-lg bg-red-700 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
               >
                 {submittingVoid ? 'Memproses...' : 'Ya, Batalkan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Tambah ke Jadwal yang Sudah Ada */}
+      {confirmAddScheduleOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl md:max-w-md md:p-6">
+            <h3 className="text-base font-bold text-slate-950">
+              Konfirmasi Tambah Jadwal
+            </h3>
+            <p className="mt-2.5 text-xs leading-relaxed text-slate-700 md:text-sm">
+              Tambahkan{' '}
+              <strong>
+                {patrolUsers
+                  .filter((u) => scheduleUserIds.includes(u.id))
+                  .map((u) => u.name)
+                  .join(', ')}
+              </strong>{' '}
+              ke jadwal hari <strong>{DAY_NAMES_ID[scheduleDay]}</strong> yang
+              sudah ada?
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={addingSchedule}
+                onClick={() => setConfirmAddScheduleOpen(false)}
+                className="min-h-[42px] rounded-lg border border-slate-300 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={addingSchedule}
+                onClick={submitAddSchedule}
+                className="min-h-[42px] rounded-lg bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {addingSchedule ? 'Menambahkan...' : 'Ya, Tambahkan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Anggota dari Jadwal */}
+      {deleteScheduleTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl md:max-w-md md:p-6">
+            <div className="flex items-center gap-2.5 text-red-700">
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <h3 className="text-base font-bold text-slate-950">
+                Konfirmasi Hapus Jadwal
+              </h3>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-slate-700 md:text-sm">
+              Hapus <strong>{deleteScheduleTarget.userName}</strong> dari jadwal
+              ronda hari <strong>{deleteScheduleTarget.dayName}</strong>?
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={deletingScheduleId !== null}
+                onClick={() => setDeleteScheduleTarget(null)}
+                className="min-h-[42px] rounded-lg border border-slate-300 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingScheduleId !== null}
+                onClick={confirmDeleteSchedule}
+                className="min-h-[42px] rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {deletingScheduleId !== null ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
             </div>
           </div>
