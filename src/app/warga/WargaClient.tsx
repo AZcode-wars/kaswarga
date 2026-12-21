@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
@@ -10,6 +10,8 @@ import {
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
+  Copy,
+  Download,
   Home,
   LogOut,
   QrCode,
@@ -106,6 +108,8 @@ export default function WargaClient({
   const [simulatingPay, setSimulatingPay] = useState(false);
   const [syncingTopupId, setSyncingTopupId] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState('');
+  const [copiedQrUrl, setCopiedQrUrl] = useState(false);
+  const qrContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [kasSummary, setKasSummary] = useState<KasSummaryData | null>(null);
   const [kasEntries, setKasEntries] = useState<KasEntryItem[]>([]);
@@ -303,6 +307,70 @@ export default function WargaClient({
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
     router.refresh();
+  }
+
+  async function handleCopySandboxQrUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedQrUrl(true);
+      setToast('URL QR Midtrans Sandbox tersalin.');
+      setTimeout(() => setCopiedQrUrl(false), 2500);
+    } catch {
+      setSyncFeedback('Gagal menyalin URL QR.');
+    }
+  }
+
+  function handleDownloadQris() {
+    if (!activeQris) return;
+    const svg = qrContainerRef.current?.querySelector('svg');
+    if (!svg) {
+      if (activeQris.qrUrl) {
+        window.open(activeQris.qrUrl, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
+
+    const serializer = new XMLSerializer();
+    const svgStr = serializer.serializeToString(svg);
+    const svgBlob = new Blob([svgStr], {
+      type: 'image/svg+xml;charset=utf-8',
+    });
+    const blobUrl = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const size = 512;
+      const padding = 40;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(
+          img,
+          padding,
+          padding,
+          size - padding * 2,
+          size - padding * 2
+        );
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = pngUrl;
+        link.download = `qris-kaswarga-${activeQris.id.slice(-8)}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+      URL.revokeObjectURL(blobUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(blobUrl);
+      if (activeQris.qrUrl) {
+        window.open(activeQris.qrUrl, '_blank', 'noopener,noreferrer');
+      }
+    };
+    img.src = blobUrl;
   }
 
   const remainingNights = house
@@ -669,7 +737,10 @@ export default function WargaClient({
 
                 {activeQris.status === 'PENDING' ? (
                   <>
-                    <div className="flex justify-center rounded-lg border border-slate-200 bg-white p-4">
+                    <div
+                      ref={qrContainerRef}
+                      className="flex justify-center rounded-lg border border-slate-200 bg-white p-4"
+                    >
                       {activeQris.qrString ? (
                         <QRCodeSVG value={activeQris.qrString} size={180} />
                       ) : activeQris.qrUrl ? (
@@ -688,6 +759,35 @@ export default function WargaClient({
                     <p className="text-xs text-slate-600">
                       Scan QRIS di atas dengan M-Banking / E-Wallet Anda.
                     </p>
+                    {(activeQris.qrString || activeQris.qrUrl) && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadQris}
+                          className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Unduh QRIS (.png)</span>
+                        </button>
+                        {activeQris.mode === 'MIDTRANS_SANDBOX' &&
+                          activeQris.qrUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopySandboxQrUrl(activeQris.qrUrl!)
+                              }
+                              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>
+                                {copiedQrUrl
+                                  ? 'URL QR Tersalin!'
+                                  : 'Salin URL QR Simulator (Sandbox)'}
+                              </span>
+                            </button>
+                          )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       disabled={syncingTopupId === activeQris.id}
