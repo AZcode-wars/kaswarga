@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaswarga-shell-v3';
+const CACHE_NAME = 'kaswarga-shell-v4';
 const NAV_TIMEOUT_MS = 3500;
 const STATIC_ASSETS = [
   '/offline',

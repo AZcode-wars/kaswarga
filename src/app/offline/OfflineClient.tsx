@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { QrCode, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import RondaClient from '@/app/ronda/RondaClient';
 import {
+  STATUS_CACHE_KEY,
   readCachedPatrolSession,
   readOfflineQueue,
   type CachedPatrolSession,
@@ -15,6 +16,7 @@ export default function OfflineClient() {
   const [cachedSession, setCachedSession] =
     useState<CachedPatrolSession | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [hasCachedPatrolStatus, setHasCachedPatrolStatus] = useState(false);
   const [inPatrolMode, setInPatrolMode] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [retryFeedback, setRetryFeedback] = useState<string | null>(null);
@@ -25,6 +27,13 @@ export default function OfflineClient() {
       setPendingCount(
         readOfflineQueue().filter((q) => q.status === 'pending').length
       );
+      try {
+        setHasCachedPatrolStatus(
+          Boolean(window.localStorage.getItem(STATUS_CACHE_KEY))
+        );
+      } catch {
+        setHasCachedPatrolStatus(false);
+      }
       setReady(true);
     });
   }, []);
@@ -54,15 +63,17 @@ export default function OfflineClient() {
   }
 
   const hasPatrolHistory = Boolean(
-    cachedSession && cachedSession.scheduledDays.length > 0
+    (cachedSession && cachedSession.scheduledDays.length > 0) ||
+      hasCachedPatrolStatus ||
+      pendingCount > 0
   );
 
-  if (inPatrolMode && cachedSession && hasPatrolHistory) {
+  if (inPatrolMode && hasPatrolHistory) {
     return (
       <RondaClient
-        userName={cachedSession.userName}
-        hasHouse={cachedSession.hasHouse}
-        scheduledDays={cachedSession.scheduledDays}
+        userName={cachedSession?.userName ?? 'Petugas Ronda'}
+        hasHouse={cachedSession?.hasHouse ?? false}
+        scheduledDays={cachedSession?.scheduledDays}
         offlineMode
       />
     );
