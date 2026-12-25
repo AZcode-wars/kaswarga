@@ -25,11 +25,13 @@ export default function RondaClient({
   hasHouse,
   scheduledDays,
   offlineMode = false,
+  onExitOfflineMode,
 }: {
   userName: string;
   hasHouse: boolean;
   scheduledDays?: number[];
   offlineMode?: boolean;
+  onExitOfflineMode?: () => void;
 }) {
   const router = useRouter();
   const [notes, setNotes] = useState('');
@@ -320,14 +322,18 @@ export default function RondaClient({
           {offlineMode ? (
             <button
               type="button"
-              onClick={() => {
-                router.push('/');
-                router.refresh();
+              onClick={async () => {
+                await stopCamera();
+                if (onExitOfflineMode) {
+                  onExitOfflineMode();
+                } else {
+                  window.location.assign('/offline');
+                }
               }}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Beranda</span>
+              <span>Kembali</span>
             </button>
           ) : (
             <button

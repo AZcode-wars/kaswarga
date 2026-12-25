@@ -75,6 +75,12 @@ export default function OfflineClient() {
         hasHouse={cachedSession?.hasHouse ?? false}
         scheduledDays={cachedSession?.scheduledDays}
         offlineMode
+        onExitOfflineMode={() => {
+          setPendingCount(
+            readOfflineQueue().filter((q) => q.status === 'pending').length
+          );
+          setInPatrolMode(false);
+        }}
       />
     );
   }
