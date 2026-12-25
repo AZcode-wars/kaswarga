@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 import type { KasEntryItem, KasSummaryData } from '@/components/KasTransparencyCard';
 import type { ActiveQrisState, TopupHistoryItem, WargaTab } from '../types';
 
@@ -38,7 +39,7 @@ export function useWargaActions({
 
   const loadKasSummary = useCallback(async () => {
     try {
-      const res = await fetch('/api/kas/summary');
+      const res = await fetchWithTimeout('/api/kas/summary');
       if (res.ok) {
         const data = await res.json();
         setKasSummary(data.summary);
@@ -96,7 +97,7 @@ export function useWargaActions({
     setRateErr('');
     setSavingRate(true);
     try {
-      const res = await fetch('/api/warga/rate', {
+      const res = await fetchWithTimeout('/api/warga/rate', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dailyRate }),
@@ -127,14 +128,14 @@ export function useWargaActions({
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : undefined;
-      const res = await fetch('/api/topup/qris', {
+      const res = await fetchWithTimeout('/api/topup/qris', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         },
         body: JSON.stringify({ amount: topupAmount, idempotencyKey }),
-      });
+      }, 15_000);
       const data = await res.json();
       if (!res.ok) {
         setQrisErr(data.error || 'Gagal membuat QRIS.');
@@ -176,9 +177,9 @@ export function useWargaActions({
     setSyncFeedback('');
     setQrisErr('');
     try {
-      const res = await fetch(`/api/topup/${topupId}/sync`, {
+      const res = await fetchWithTimeout(`/api/topup/${topupId}/sync`, {
         method: 'POST',
-      });
+      }, 15_000);
       const data = await res.json();
       if (!res.ok) {
         setSyncFeedback(data.error || 'Gagal memeriksa status pembayaran.');

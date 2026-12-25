@@ -142,13 +142,11 @@ export function isStagingPatrolTestMode(): boolean {
   );
 }
 
-export async function hasPatrolAccessToday(
+export async function hasPatrolAccessOnDay(
   userId: string,
-  _role?: UserRole
+  dayOfWeek: number
 ): Promise<boolean> {
-  void _role;
   if (isStagingPatrolTestMode()) return true;
-  const dayOfWeek = getPatrolDayOfWeekWIB();
   const schedule = await prisma.patrolSchedule.findUnique({
     where: {
       dayOfWeek_userId: {
@@ -158,4 +156,22 @@ export async function hasPatrolAccessToday(
     },
   });
   return Boolean(schedule);
+}
+
+export async function hasPatrolAccessToday(
+  userId: string,
+  _role?: UserRole
+): Promise<boolean> {
+  void _role;
+  return hasPatrolAccessOnDay(userId, getPatrolDayOfWeekWIB());
+}
+
+export async function getUserPatrolDays(userId: string): Promise<number[]> {
+  if (isStagingPatrolTestMode()) return [0, 1, 2, 3, 4, 5, 6];
+  const rows = await prisma.patrolSchedule.findMany({
+    where: { userId },
+    select: { dayOfWeek: true },
+    orderBy: { dayOfWeek: 'asc' },
+  });
+  return rows.map((r) => r.dayOfWeek);
 }

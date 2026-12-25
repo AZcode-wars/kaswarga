@@ -7,11 +7,13 @@ import {
 import { prisma } from '@/lib/prisma';
 import {
   getSession,
+  hasPatrolAccessOnDay,
   hasPatrolAccessToday,
   isStagingPatrolTestMode,
 } from '@/lib/auth';
 import {
   getPatrolDateWIB,
+  getPatrolDayOfWeekWIB,
   getWibHour,
   getWibTimeString,
   resolveOfflineScanTime,
@@ -31,14 +33,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const canPatrol = await hasPatrolAccessToday(session.userId, session.role);
-  if (!canPatrol) {
-    return NextResponse.json(
-      { error: 'Akses ditolak: Anda tidak terjadwal piket ronda malam ini.' },
-      { status: 403 }
-    );
-  }
-
   try {
     const body = await req.json();
     const qrToken = String(body.qrToken ?? '').trim();
@@ -48,6 +42,23 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: 'Token QR rumah tidak valid.' },
         { status: 400 }
+      );
+    }
+
+    const { effectiveTime, isOfflineSync } = resolveOfflineScanTime(
+      body.scannedAtClient
+    );
+
+    // Validasi hak piket sesuai hari scan efektif (mengizinkan sync offline lewat jam 06:00 WIB)
+    const targetDayOfWeek = getPatrolDayOfWeekWIB(effectiveTime);
+    const canPatrol = isOfflineSync
+      ? await hasPatrolAccessOnDay(session.userId, targetDayOfWeek)
+      : await hasPatrolAccessToday(session.userId, session.role);
+
+    if (!canPatrol) {
+      return NextResponse.json(
+        { error: 'Akses ditolak: Anda tidak terjadwal piket ronda pada siklus tersebut.' },
+        { status: 403 }
       );
     }
 
@@ -62,9 +73,6 @@ export async function POST(req: Request) {
     const endHour = Number.parseInt(
       settings.find((s) => s.key === 'patrol_end_hour')?.value ?? '4',
       10
-    );
-    const { effectiveTime, isOfflineSync } = resolveOfflineScanTime(
-      body.scannedAtClient
     );
     const wibHour = getWibHour(effectiveTime);
 
@@ -118,18 +126,37 @@ export async function POST(req: Request) {
       }
 
       // Validasi 3: Anti-Batch Scan Cooldown (minimal 10 detik)
-      const lastScanByUser = await tx.patrolLog.findFirst({
-        where: { patrolUserId: session.userId },
-        orderBy: { scannedAt: 'desc' },
-      });
+      const nearbyScanByUser = isOfflineSync
+        ? await tx.patrolLog.findFirst({
+            where: {
+              patrolUserId: session.userId,
+              houseId: { not: house.id },
+              scannedAt: {
+                gt: new Date(effectiveTime.getTime() - COOLDOWN_MS),
+                lt: new Date(effectiveTime.getTime() + COOLDOWN_MS),
+              },
+            },
+            orderBy: { scannedAt: 'desc' },
+          })
+        : await tx.patrolLog.findFirst({
+            where: { patrolUserId: session.userId },
+            orderBy: { scannedAt: 'desc' },
+          });
 
-      if (lastScanByUser) {
+      if (nearbyScanByUser) {
         const refMs = isOfflineSync ? effectiveTime.getTime() : Date.now();
-        const elapsedMs = Math.abs(refMs - lastScanByUser.scannedAt.getTime());
+        const elapsedMs = Math.abs(
+          refMs - nearbyScanByUser.scannedAt.getTime()
+        );
         if (elapsedMs < COOLDOWN_MS) {
-          const waitSec = Math.ceil((COOLDOWN_MS - elapsedMs) / 1000);
+          const waitSec = Math.max(
+            1,
+            Math.ceil((COOLDOWN_MS - elapsedMs) / 1000)
+          );
           return {
             status: 429 as const,
+            code: 'COOLDOWN_ACTIVE' as const,
+            retryAfterSec: waitSec,
             error: `Tunggu ${waitSec} detik sebelum memindai rumah berikutnya.`,
           };
         }
@@ -241,6 +268,9 @@ export async function POST(req: Request) {
         {
           error: result.error,
           ...('code' in result ? { code: result.code } : {}),
+          ...('retryAfterSec' in result
+            ? { retryAfterSec: result.retryAfterSec }
+            : {}),
           ...('houseNumber' in result
             ? { houseNumber: result.houseNumber }
             : {}),

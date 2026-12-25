@@ -7,6 +7,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { AlertCircle, ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
 import { unsubscribeCurrentDevicePush } from '@/components/PushNotificationCard';
 import {
+  clearCachedPatrolSession,
   fetchWithTimeout,
   playBeep,
   readOfflineQueue,
@@ -22,9 +23,13 @@ import type { FilterKey, ScanModalState } from './types';
 export default function RondaClient({
   userName,
   hasHouse,
+  scheduledDays,
+  offlineMode = false,
 }: {
   userName: string;
   hasHouse: boolean;
+  scheduledDays?: number[];
+  offlineMode?: boolean;
 }) {
   const router = useRouter();
   const [notes, setNotes] = useState('');
@@ -45,6 +50,7 @@ export default function RondaClient({
 
   const {
     statusData,
+    statusLoaded,
     isOnline,
     offlineQueue,
     syncingQueue,
@@ -54,6 +60,10 @@ export default function RondaClient({
     enqueueOfflineScan,
     syncOfflineQueue,
   } = usePatrolSession({
+    userName,
+    hasHouse,
+    scheduledDays,
+    offlineMode,
     setScanModal,
     setNotes,
     setErrorToast,
@@ -84,7 +94,8 @@ export default function RondaClient({
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       playBeep(true);
-      enqueueOfflineScan(qrToken);
+      vibrateSuccess();
+      await enqueueOfflineScan(qrToken);
       setProcessing(false);
       setTimeout(() => {
         lastScannedTokenRef.current = '';
@@ -145,8 +156,9 @@ export default function RondaClient({
         await loadStatus();
       }
     } catch {
-      playBeep(false);
-      enqueueOfflineScan(qrToken);
+      playBeep(true);
+      vibrateSuccess();
+      await enqueueOfflineScan(qrToken);
     } finally {
       setProcessing(false);
       setTimeout(() => {
@@ -218,7 +230,7 @@ export default function RondaClient({
     e.preventDefault();
     const cleaned = manualCode.trim();
     if (!cleaned) return;
-    submitScan(cleaned);
+    void submitScan(cleaned);
     setManualCode('');
   }
 
@@ -234,7 +246,7 @@ export default function RondaClient({
           if (scanModalOpenRef.current) return;
           if (decodedText === lastScannedTokenRef.current) return;
           lastScannedTokenRef.current = decodedText;
-          submitScan(decodedText);
+          void submitScan(decodedText);
         },
         () => {}
       );
@@ -274,50 +286,71 @@ export default function RondaClient({
 
   async function handleLogout() {
     await stopCamera();
+    clearCachedPatrolSession();
     await unsubscribeCurrentDevicePush();
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     router.push('/login');
     router.refresh();
   }
 
   return (
     <div className="mx-auto min-h-screen w-full max-w-md bg-slate-950 pb-16 text-slate-100">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500 text-slate-950">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800/80 bg-slate-950 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/30 bg-slate-900 text-emerald-400">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-white">Mode Patroli</h1>
+            <h1 className="text-base font-semibold text-slate-100">
+              Mode Patroli
+            </h1>
             <p className="text-xs text-slate-400">{userName}</p>
           </div>
         </div>
-        <div className="flex gap-2">
-          {hasHouse && (
+        <div className="flex items-center gap-2">
+          {hasHouse && !offlineMode && (
             <Link
               href="/warga"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-4 w-4" />
               <span>Warga</span>
             </Link>
           )}
-          <button
-            onClick={handleLogout}
-            aria-label="Keluar dari akun"
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Keluar</span>
-          </button>
+          {offlineMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                router.push('/');
+                router.refresh();
+              }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Beranda</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Keluar dari akun"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Keluar</span>
+            </button>
+          )}
         </div>
       </header>
 
       <main className="space-y-4 p-4">
         <PatrolStatusBanner
           statusData={statusData}
+          statusLoaded={statusLoaded}
           liveWibTime={liveWibTime}
           isOnline={isOnline}
+          queuedCount={offlineQueue.filter((q) => q.status === 'pending').length}
+          syncingQueue={syncingQueue}
         />
 
         <QrScannerPanel
@@ -341,8 +374,9 @@ export default function RondaClient({
         />
 
         <PatrolChecklist
-          loaded={Boolean(statusData)}
+          loaded={statusLoaded}
           checklist={statusData?.checklist ?? []}
+          offlineQueue={offlineQueue}
           filter={filter}
           setFilter={setFilter}
         />
@@ -359,7 +393,7 @@ export default function RondaClient({
       {errorToast && (
         <div
           role="alert"
-          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-red-600 bg-red-950 px-4 py-3 text-xs font-semibold text-red-100 shadow-lg"
+          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-red-500/40 bg-slate-900 px-4 py-2.5 text-xs font-medium text-red-200 shadow-lg"
         >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
@@ -368,7 +402,7 @@ export default function RondaClient({
           <button
             type="button"
             onClick={() => setErrorToast(null)}
-            className="shrink-0 rounded px-2 py-1 text-[11px] text-red-300 hover:bg-red-900"
+            className="min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-red-300 transition-colors hover:bg-slate-800"
           >
             Tutup
           </button>

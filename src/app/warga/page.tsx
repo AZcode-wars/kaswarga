@@ -1,6 +1,10 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
-import { getSession, hasPatrolAccessToday } from '@/lib/auth';
+import {
+  getSession,
+  getUserPatrolDays,
+  hasPatrolAccessToday,
+} from '@/lib/auth';
 import { UserRole } from '@/generated/prisma';
 import { getPaymentGatewayMode } from '@/lib/payment-gateway';
 import { prisma } from '@/lib/prisma';
@@ -11,9 +15,11 @@ async function WargaContent() {
   const session = await getSession();
   if (!session) redirect('/login');
 
-  const [canPatrolToday, house, patrolLogs, topups] = await Promise.all([
-    hasPatrolAccessToday(session.userId, session.role),
-    session.houseId
+  const [canPatrolToday, scheduledDays, house, patrolLogs, topups] =
+    await Promise.all([
+      hasPatrolAccessToday(session.userId, session.role),
+      getUserPatrolDays(session.userId),
+      session.houseId
       ? prisma.house.findUnique({ where: { id: session.houseId } })
       : Promise.resolve(null),
     session.houseId
@@ -44,7 +50,9 @@ async function WargaContent() {
   return (
     <WargaClient
       userName={session.name}
+      hasHouse={Boolean(session.houseId)}
       canPatrolToday={canPatrolToday}
+      scheduledDays={scheduledDays}
       isBendahara={session.role === UserRole.BENDAHARA}
       paymentMode={paymentMode}
       house={

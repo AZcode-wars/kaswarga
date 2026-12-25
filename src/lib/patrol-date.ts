@@ -49,6 +49,10 @@ export function formatDateISO(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function getPatrolDateISOWIB(now = new Date()): string {
+  return formatDateISO(getPatrolDateWIB(now));
+}
+
 export function formatWibDateTime(input: Date | string): string {
   const date = typeof input === 'string' ? new Date(input) : input;
   if (Number.isNaN(date.getTime())) return '';

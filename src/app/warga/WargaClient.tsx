@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { unsubscribeCurrentDevicePush } from '@/components/PushNotificationCard';
 import SuccessToast from '@/components/SuccessToast';
+import OfflineSyncBanner from '@/components/OfflineSyncBanner';
+import {
+  clearCachedPatrolSession,
+  writeCachedPatrolSession,
+} from '@/app/ronda/lib/patrol-offline';
 import { useWargaActions } from './hooks/useWargaActions';
 import WargaHomeTab from './components/tabs/WargaHomeTab';
 import WargaTopupTab from './components/tabs/WargaTopupTab';
@@ -24,7 +29,9 @@ import type { WargaClientProps, WargaTab } from './types';
 
 export default function WargaClient({
   userName,
+  hasHouse,
   canPatrolToday,
+  scheduledDays,
   isBendahara = false,
   paymentMode,
   house,
@@ -34,6 +41,17 @@ export default function WargaClient({
   const router = useRouter();
   const [tab, setTab] = useState<WargaTab>('home');
 
+  useEffect(() => {
+    if (Array.isArray(scheduledDays)) {
+      writeCachedPatrolSession({
+        userName,
+        hasHouse: hasHouse ?? Boolean(house),
+        scheduledDays,
+        cachedAt: new Date().toISOString(),
+      });
+    }
+  }, [hasHouse, house, scheduledDays, userName]);
+
   const ctrl = useWargaActions({
     initialDailyRate: house?.dailyRate ?? 1000,
     paymentMode,
@@ -41,6 +59,7 @@ export default function WargaClient({
   });
 
   async function handleLogout() {
+    clearCachedPatrolSession();
     await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
@@ -79,6 +98,8 @@ export default function WargaClient({
       </header>
 
       <main className="space-y-4 p-4">
+        <OfflineSyncBanner />
+
         {isBendahara && (
           <Link
             href="/bendahara"

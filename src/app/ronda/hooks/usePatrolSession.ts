@@ -1,23 +1,35 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getPatrolDateISOWIB } from '@/lib/patrol-date';
 import {
   STATUS_CACHE_KEY,
   fetchWithTimeout,
+  hashQrToken,
   playBeep,
   readOfflineQueue,
+  syncPendingPatrolQueue,
   vibrateSuccess,
+  writeCachedPatrolSession,
   writeOfflineQueue,
 } from '../lib/patrol-offline';
 import type { PatrolStatusResponse, QueuedScan, ScanModalState } from '../types';
 
 interface UsePatrolSessionDeps {
+  userName: string;
+  hasHouse: boolean;
+  scheduledDays?: number[];
+  offlineMode?: boolean;
   setScanModal: (modal: ScanModalState | null) => void;
   setNotes: (notes: string) => void;
   setErrorToast: (msg: string | null) => void;
 }
 
 export function usePatrolSession({
+  userName,
+  hasHouse,
+  scheduledDays,
+  offlineMode = false,
   setScanModal,
   setNotes,
   setErrorToast,
@@ -25,6 +37,7 @@ export function usePatrolSession({
   const [statusData, setStatusData] = useState<PatrolStatusResponse | null>(
     null
   );
+  const [statusLoaded, setStatusLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [offlineQueue, setOfflineQueue] = useState<QueuedScan[]>([]);
   const [syncingQueue, setSyncingQueue] = useState(false);
@@ -32,10 +45,22 @@ export function usePatrolSession({
 
   const statusDataRef = useRef<PatrolStatusResponse | null>(null);
   const syncingRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     statusDataRef.current = statusData;
   }, [statusData]);
+
+  useEffect(() => {
+    if (!offlineMode && Array.isArray(scheduledDays)) {
+      writeCachedPatrolSession({
+        userName,
+        hasHouse,
+        scheduledDays,
+        cachedAt: new Date().toISOString(),
+      });
+    }
+  }, [hasHouse, offlineMode, scheduledDays, userName]);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -48,17 +73,21 @@ export function usePatrolSession({
         } catch {
           // Ignore storage errors
         }
+        return;
       }
     } catch {
       // Fallback to cached status if offline/timeout
-      try {
-        const cached = window.localStorage.getItem(STATUS_CACHE_KEY);
-        if (cached && !statusDataRef.current) {
-          setStatusData(JSON.parse(cached) as PatrolStatusResponse);
-        }
-      } catch {
-        // Ignore parse errors
+    } finally {
+      setStatusLoaded(true);
+    }
+
+    try {
+      const cached = window.localStorage.getItem(STATUS_CACHE_KEY);
+      if (cached && !statusDataRef.current) {
+        setStatusData(JSON.parse(cached) as PatrolStatusResponse);
       }
+    } catch {
+      // Ignore parse errors
     }
   }, []);
 
@@ -68,11 +97,10 @@ export function usePatrolSession({
   }, []);
 
   const enqueueOfflineScan = useCallback(
-    (qrToken: string, noteValue?: string) => {
+    async (qrToken: string, noteValue?: string) => {
       const current = readOfflineQueue();
       const patrolDate =
-        statusDataRef.current?.patrolDate ??
-        new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        statusDataRef.current?.patrolDate ?? getPatrolDateISOWIB();
 
       const exists = current.some(
         (item) => item.qrToken === qrToken && item.patrolDate === patrolDate
@@ -86,9 +114,11 @@ export function usePatrolSession({
         return;
       }
 
+      const qrTokenHash = await hashQrToken(qrToken);
       const item: QueuedScan = {
         clientId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         qrToken,
+        qrTokenHash,
         notes: noteValue || undefined,
         scannedAtClient: new Date().toISOString(),
         patrolDate,
@@ -111,74 +141,66 @@ export function usePatrolSession({
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
     const current = readOfflineQueue();
-    const pendingItems = current.filter((i) => i.status === 'pending');
-    if (pendingItems.length === 0) return;
+    if (!current.some((i) => i.status === 'pending')) return;
+
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
 
     syncingRef.current = true;
     setSyncingQueue(true);
-    let remaining = [...current];
-    let syncedCount = 0;
 
     try {
-      for (const item of pendingItems) {
-        try {
-          const res = await fetchWithTimeout('/api/patrol/scan', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              qrToken: item.qrToken,
-              notes: item.notes,
-              scannedAtClient: item.scannedAtClient,
-            }),
-          });
+      const outcome = await syncPendingPatrolQueue();
+      setOfflineQueue(outcome.remaining);
 
-          if (res.ok || res.status === 409) {
-            remaining = remaining.filter((x) => x.clientId !== item.clientId);
-            if (res.ok) syncedCount += 1;
-          } else if (res.status === 429) {
-            // Keep pending to retry after cooldown
-            const data = await res.json().catch(() => ({}));
-            setErrorToast(
-              data.error ||
-                'Menunggu jeda antar scan sebelum sinkronisasi berikutnya.'
-            );
-            break;
-          } else {
-            const data = await res.json().catch(() => ({}));
-            remaining = remaining.map((x) =>
-              x.clientId === item.clientId
-                ? {
-                    ...x,
-                    status: 'failed' as const,
-                    error: data.error || `Gagal sinkron (HTTP ${res.status}).`,
-                  }
-                : x
-            );
-          }
-        } catch {
-          // Network dropped again while syncing; stop and keep remaining pending
-          break;
-        }
+      if (outcome.archivedNotices.length > 0) {
+        setErrorToast(outcome.archivedNotices[0]);
+      } else if (outcome.rateLimitedMsg) {
+        setErrorToast(outcome.rateLimitedMsg);
       }
 
-      updateQueue(remaining);
-      if (syncedCount > 0) {
+      if (outcome.syncedCount > 0) {
         playBeep(true);
         vibrateSuccess();
         await loadStatus();
+      }
+
+      if (outcome.rateLimitedWaitSec !== null) {
+        const waitMs = (outcome.rateLimitedWaitSec + 1) * 1000;
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null;
+          void syncOfflineQueue();
+        }, waitMs);
       }
     } finally {
       syncingRef.current = false;
       setSyncingQueue(false);
     }
-  }, [loadStatus, setErrorToast, updateQueue]);
+  }, [loadStatus, setErrorToast]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
-      setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+      const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
+      setIsOnline(online);
       setOfflineQueue(readOfflineQueue());
-      loadStatus().then(() => {
-        if (typeof navigator !== 'undefined' && navigator.onLine) {
+
+      if (offlineMode && !online) {
+        try {
+          const cached = window.localStorage.getItem(STATUS_CACHE_KEY);
+          if (cached) {
+            setStatusData(JSON.parse(cached) as PatrolStatusResponse);
+          }
+        } catch {
+          // Ignore parse errors
+        }
+        setStatusLoaded(true);
+        return;
+      }
+
+      void loadStatus().then(() => {
+        if (online) {
           void syncOfflineQueue();
         }
       });
@@ -226,15 +248,17 @@ export function usePatrolSession({
     return () => {
       clearInterval(timer);
       clearInterval(statusTimer);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('focus', refreshIfVisible);
       document.removeEventListener('visibilitychange', refreshIfVisible);
     };
-  }, [loadStatus, syncOfflineQueue]);
+  }, [loadStatus, offlineMode, syncOfflineQueue]);
 
   return {
     statusData,
+    statusLoaded,
     isOnline,
     offlineQueue,
     syncingQueue,

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import StagingBadge from "@/components/StagingBadge";
+import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
 const ibmPlexSans = IBM_Plex_Sans({
   weight: ["400", "500", "600", "700"],
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${ibmPlexSans.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-950 font-sans">
+        <ServiceWorkerRegister />
         <StagingBadge />
         {children}
       </body>

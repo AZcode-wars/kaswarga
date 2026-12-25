@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
@@ -49,6 +50,7 @@ export async function GET() {
         ownerName: true,
         activeBalance: true,
         dailyRate: true,
+        qrToken: true,
       },
     }),
     prisma.patrolLog.findMany({
@@ -70,10 +72,16 @@ export async function GET() {
 
   const logByHouse = new Map(logs.map((l) => [l.houseId, l]));
 
-  const checklist = houses.map((h) => {
+  const checklist = houses.map(({ qrToken, ...h }) => {
     const log = logByHouse.get(h.id);
+    const qrTokenHash = crypto
+      .createHash('sha256')
+      .update(qrToken)
+      .digest('hex')
+      .slice(0, 16);
     return {
       ...h,
+      qrTokenHash,
       scanned: Boolean(log),
       patrolLog: log
         ? {

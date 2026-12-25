@@ -1,10 +1,30 @@
-const CACHE_NAME = 'kaswarga-shell-v2';
+const CACHE_NAME = 'kaswarga-shell-v3';
+const NAV_TIMEOUT_MS = 3500;
 const STATIC_ASSETS = [
+  '/offline',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
   '/logo-mark.svg',
 ];
+
+function offlineHtmlFallback() {
+  return new Response(
+    '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KasWarga Offline</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0f17;color:#f1f5f9;font-family:system-ui,sans-serif;padding:24px;text-align:center"><div><h1 style="font-size:18px;margin:0 0 8px">Koneksi Terputus</h1><p style="font-size:14px;color:#94a3b8;margin:0 0 16px">Sinyal internet tidak tersedia saat ini.</p><button onclick="location.reload()" style="min-height:44px;padding:10px 20px;border:none;border-radius:8px;background:#10b981;color:#020617;font-weight:600;cursor:pointer">Coba Lagi</button></div></body></html>',
+    {
+      status: 503,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }
+  );
+}
+
+function fetchWithNavTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal }).finally(() =>
+    clearTimeout(timer)
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -41,23 +61,33 @@ self.addEventListener('fetch', (event) => {
   // Never cache API responses (auth, balances, patrol scans, webhooks)
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for /ronda navigation so the app shell stays usable offline
-  if (request.mode === 'navigate' && url.pathname.startsWith('/ronda')) {
+  // Network-first with 3.5s timeout for navigation; fallback to cached /ronda or /offline
+  if (request.mode === 'navigate') {
+    const isRonda = url.pathname.startsWith('/ronda');
+    const isOfflinePage = url.pathname === '/offline';
+
     event.respondWith(
-      fetch(request)
+      fetchWithNavTimeout(request, NAV_TIMEOUT_MS)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && (isRonda || isOfflinePage)) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return response;
         })
-        .catch(() => caches.match(request))
+        .catch(async () => {
+          if (isRonda) {
+            const cachedRonda = await caches.match(request);
+            if (cachedRonda) return cachedRonda;
+          }
+          const cachedOffline = await caches.match('/offline');
+          return cachedOffline || offlineHtmlFallback();
+        })
     );
     return;
   }
 
-  // Stale-while-revalidate for immutable Next.js static bundles and icons
+  // Stale-while-revalidate for immutable Next.js static bundles and static assets
   if (
     url.pathname.startsWith('/_next/static/') ||
     STATIC_ASSETS.includes(url.pathname)
@@ -72,7 +102,7 @@ self.addEventListener('fetch', (event) => {
             }
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || networkFetch;
       })
     );

@@ -1,6 +1,7 @@
 export interface QueuedScan {
   clientId: string;
   qrToken: string;
+  qrTokenHash?: string;
   notes?: string;
   scannedAtClient: string;
   patrolDate: string;
@@ -14,6 +15,7 @@ export interface ChecklistHouse {
   ownerName: string;
   activeBalance: number;
   dailyRate: number;
+  qrTokenHash?: string;
   scanned: boolean;
   patrolLog: {
     amountCollected: number;

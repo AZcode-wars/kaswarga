@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 import type { KasEntryItem, KasSummaryData } from '@/components/KasTransparencyCard';
 import type {
   House,
@@ -43,7 +44,7 @@ export function useBendaharaData() {
 
   async function loadHouses() {
     try {
-      const res = await fetch('/api/houses');
+      const res = await fetchWithTimeout('/api/houses');
       if (res.ok) {
         const data = await res.json();
         setHouses(data.houses);
@@ -51,6 +52,8 @@ export function useBendaharaData() {
         const data = await res.json().catch(() => ({}));
         setError(data.error || 'Gagal memuat daftar rumah.');
       }
+    } catch {
+      setError('Sinyal terputus atau terlalu lambat saat memuat daftar rumah.');
     } finally {
       setLoadingHouses(false);
     }
@@ -59,8 +62,8 @@ export function useBendaharaData() {
   async function loadSchedules() {
     try {
       const [schedRes, hoursRes] = await Promise.all([
-        fetch('/api/schedules'),
-        fetch('/api/settings/patrol-hours'),
+        fetchWithTimeout('/api/schedules'),
+        fetchWithTimeout('/api/settings/patrol-hours'),
       ]);
       if (schedRes.ok) {
         const data = await schedRes.json();
@@ -75,39 +78,49 @@ export function useBendaharaData() {
         setPatrolStartHour(data.startHour);
         setPatrolEndHour(data.endHour);
       }
+    } catch {
+      setError('Sinyal terputus saat memuat jadwal ronda.');
     } finally {
       setLoadingSchedules(false);
     }
   }
 
   async function loadUsers() {
-    const res = await fetch('/api/users');
-    if (res.ok) {
-      const data = await res.json();
-      setAllUsers(data.users ?? []);
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Gagal memuat daftar akun pengguna.');
+    try {
+      const res = await fetchWithTimeout('/api/users');
+      if (res.ok) {
+        const data = await res.json();
+        setAllUsers(data.users ?? []);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Gagal memuat daftar akun pengguna.');
+      }
+    } catch {
+      setError('Sinyal terputus saat memuat daftar akun pengguna.');
     }
   }
 
   async function loadTopups(status = topupStatusFilter) {
-    const qs = status === 'ALL' ? '' : `?status=${status}`;
-    const res = await fetch(`/api/topup${qs}`);
-    if (res.ok) {
-      const data = await res.json();
-      setAllTopups(data.topups ?? []);
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || 'Gagal memuat daftar top-up warga.');
+    try {
+      const qs = status === 'ALL' ? '' : `?status=${status}`;
+      const res = await fetchWithTimeout(`/api/topup${qs}`);
+      if (res.ok) {
+        const data = await res.json();
+        setAllTopups(data.topups ?? []);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Gagal memuat daftar top-up warga.');
+      }
+    } catch {
+      setError('Sinyal terputus saat memuat daftar top-up warga.');
     }
   }
 
   async function loadKas(page = kasPage) {
     try {
       const [kasRes, payoutRes] = await Promise.all([
-        fetch(`/api/kas/summary?view=full&page=${page}&limit=30`),
-        fetch('/api/kas/payout'),
+        fetchWithTimeout(`/api/kas/summary?view=full&page=${page}&limit=30`),
+        fetchWithTimeout('/api/kas/payout'),
       ]);
       if (kasRes.ok) {
         const data = await kasRes.json();
@@ -123,6 +136,8 @@ export function useBendaharaData() {
         const data = await payoutRes.json();
         setPayouts(data.payouts ?? []);
       }
+    } catch {
+      setError('Sinyal terputus saat memuat buku kas.');
     } finally {
       setLoadingKas(false);
     }

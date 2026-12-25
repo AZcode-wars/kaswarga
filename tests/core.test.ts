@@ -5,6 +5,7 @@ import {
   formatDateISO,
   formatPatrolWindowWib,
   formatWibDateTime,
+  getPatrolDateISOWIB,
   getPatrolDateWIB,
   getPatrolDayOfWeekWIB,
   getWibHour,
@@ -67,6 +68,21 @@ test('patrol-date: cycles overnight correctly in WIB', () => {
 
   assert.equal(formatPatrolWindowWib(22, 4), '22.00 – 04.00 WIB');
   assert.match(formatWibDateTime(malam), /22:30/);
+  assert.equal(getPatrolDateISOWIB(diniHari), '2026-12-19');
+  assert.equal(getPatrolDateISOWIB(malam), '2026-12-20');
+});
+
+test('patrol-date: cross-day offline sync preserves original patrol day after 06:00 WIB', () => {
+  // Scan captured offline at 01:30 WIB on Sunday 2026-12-20 (Saturday night shift, dayOfWeek = 6)
+  const offlineScanAt = '2026-12-19T18:30:00.000Z';
+  // Synced when signal returns at 08:30 WIB on Sunday 2026-12-20 (Sunday morning, dayOfWeek = 0)
+  const syncedAt = new Date('2026-12-20T01:30:00.000Z');
+
+  assert.equal(getPatrolDayOfWeekWIB(syncedAt), 0);
+  const resolved = resolveOfflineScanTime(offlineScanAt, syncedAt);
+  assert.equal(resolved.isOfflineSync, true);
+  assert.equal(getPatrolDayOfWeekWIB(resolved.effectiveTime), 6);
+  assert.equal(formatDateISO(getPatrolDateWIB(resolved.effectiveTime)), '2026-12-19');
 });
 
 test('patrol-date: resolveOfflineScanTime validates age and future skew', () => {

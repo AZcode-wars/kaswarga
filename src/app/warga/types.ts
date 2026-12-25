@@ -23,7 +23,9 @@ export interface TopupHistoryItem {
 
 export interface WargaClientProps {
   userName: string;
+  hasHouse?: boolean;
   canPatrolToday: boolean;
+  scheduledDays?: number[];
   isBendahara?: boolean;
   paymentMode: 'MOCK' | 'MIDTRANS_SANDBOX' | 'MIDTRANS_PRODUCTION';
   house: {

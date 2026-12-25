@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 import type { House } from '../types';
 
 interface UseHousesActionsDeps {
@@ -115,27 +116,31 @@ export function useHousesActions({
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : undefined;
-    const res = await fetch('/api/topup/cash', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-      },
-      body: JSON.stringify({
-        houseId: selectedHouseId,
-        amount: cashAmount,
-        idempotencyKey,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Gagal mencatat setoran tunai.');
-      return;
+    try {
+      const res = await fetchWithTimeout('/api/topup/cash', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
+        body: JSON.stringify({
+          houseId: selectedHouseId,
+          amount: cashAmount,
+          idempotencyKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal mencatat setoran tunai.');
+        return;
+      }
+      setToast(
+        `Setoran tunai Rp ${Number(cashAmount).toLocaleString('id-ID')} untuk rumah ${data.house.houseNumber} berhasil.`
+      );
+      await loadHouses();
+    } catch {
+      setError('Sinyal terputus atau terlalu lambat. Gagal mencatat setoran tunai.');
     }
-    setToast(
-      `Setoran tunai Rp ${Number(cashAmount).toLocaleString('id-ID')} untuk rumah ${data.house.houseNumber} berhasil.`
-    );
-    await loadHouses();
   }
 
   return {
