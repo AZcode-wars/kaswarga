@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { unsubscribeCurrentDevicePush } from '@/components/PushNotificationCard';
 import SuccessToast from '@/components/SuccessToast';
+import {
+  clearCachedPatrolSession,
+  writeCachedPatrolSession,
+} from '@/app/ronda/lib/patrol-offline';
 import { useBendaharaData } from './hooks/useBendaharaData';
 import { useHousesActions } from './hooks/useHousesActions';
 import { useSchedulesActions } from './hooks/useSchedulesActions';
@@ -42,16 +46,33 @@ import type { TabKey } from './types';
 export default function BendaharaClient({
   userName,
   canPatrolToday = false,
+  scheduledDays,
   hasHouse = false,
   isProduction = false,
 }: {
   userName: string;
   canPatrolToday?: boolean;
+  scheduledDays?: number[];
   hasHouse?: boolean;
   isProduction?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>('houses');
+
+  useEffect(() => {
+    const days =
+      Array.isArray(scheduledDays) && scheduledDays.length > 0
+        ? scheduledDays
+        : canPatrolToday
+          ? [0, 1, 2, 3, 4, 5, 6]
+          : [];
+    writeCachedPatrolSession({
+      userName,
+      hasHouse,
+      scheduledDays: days,
+      cachedAt: new Date().toISOString(),
+    });
+  }, [canPatrolToday, hasHouse, scheduledDays, userName]);
 
   const data = useBendaharaData();
 
@@ -88,6 +109,7 @@ export default function BendaharaClient({
   });
 
   async function handleLogout() {
+    clearCachedPatrolSession();
     await unsubscribeCurrentDevicePush();
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');

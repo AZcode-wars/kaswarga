@@ -42,15 +42,19 @@ export default function WargaClient({
   const [tab, setTab] = useState<WargaTab>('home');
 
   useEffect(() => {
-    if (Array.isArray(scheduledDays)) {
-      writeCachedPatrolSession({
-        userName,
-        hasHouse: hasHouse ?? Boolean(house),
-        scheduledDays,
-        cachedAt: new Date().toISOString(),
-      });
-    }
-  }, [hasHouse, house, scheduledDays, userName]);
+    const days =
+      Array.isArray(scheduledDays) && scheduledDays.length > 0
+        ? scheduledDays
+        : canPatrolToday
+          ? [0, 1, 2, 3, 4, 5, 6]
+          : [];
+    writeCachedPatrolSession({
+      userName,
+      hasHouse: hasHouse ?? Boolean(house),
+      scheduledDays: days,
+      cachedAt: new Date().toISOString(),
+    });
+  }, [canPatrolToday, hasHouse, house, scheduledDays, userName]);
 
   const ctrl = useWargaActions({
     initialDailyRate: house?.dailyRate ?? 1000,
@@ -119,13 +123,13 @@ export default function WargaClient({
                 Jadwal Piket Ronda Malam Ini Aktif
               </p>
             </div>
-            <Link
+            <a
               href="/ronda"
               className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-emerald-400"
             >
               <QrCode className="h-5 w-5" />
               <span>Buka Mode Patroli Ronda</span>
-            </Link>
+            </a>
           </div>
         )}
 

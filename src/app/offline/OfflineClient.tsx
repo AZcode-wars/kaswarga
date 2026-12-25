@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { QrCode, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import RondaClient from '@/app/ronda/RondaClient';
 import {
@@ -12,13 +11,13 @@ import {
 import { formatWibDateTime } from '@/lib/patrol-date';
 
 export default function OfflineClient() {
-  const router = useRouter();
   const [ready, setReady] = useState(false);
   const [cachedSession, setCachedSession] =
     useState<CachedPatrolSession | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [inPatrolMode, setInPatrolMode] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
+  const [retryFeedback, setRetryFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -32,6 +31,7 @@ export default function OfflineClient() {
 
   async function handleRetryConnection() {
     setCheckingConnection(true);
+    setRetryFeedback(null);
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3500);
@@ -40,12 +40,14 @@ export default function OfflineClient() {
         signal: controller.signal,
       }).finally(() => clearTimeout(timer));
       if (res.ok) {
-        router.push('/');
-        router.refresh();
+        window.location.assign('/');
         return;
       }
+      setRetryFeedback('Server belum merespons. Coba beberapa saat lagi.');
     } catch {
-      // Still offline or unreachable
+      setRetryFeedback(
+        'Masih belum ada koneksi internet. Periksa sinyal lalu coba lagi.'
+      );
     } finally {
       setCheckingConnection(false);
     }
@@ -69,7 +71,7 @@ export default function OfflineClient() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-between bg-slate-950 p-6 text-slate-100">
       <header className="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-emerald-400">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-emerald-400">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>
@@ -105,7 +107,7 @@ export default function OfflineClient() {
           )}
 
           {ready && cachedSession?.cachedAt && (
-            <p className="mt-3 text-xs text-slate-400 tabular-nums">
+            <p className="mt-3 text-xs tabular-nums text-slate-400">
               Terakhir sinkron: {formatWibDateTime(cachedSession.cachedAt)} WIB
             </p>
           )}
@@ -136,6 +138,15 @@ export default function OfflineClient() {
               {checkingConnection ? 'Memeriksa Koneksi...' : 'Coba Sambung Ulang'}
             </span>
           </button>
+
+          {retryFeedback && (
+            <p
+              role="status"
+              className="rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-center text-xs text-amber-300"
+            >
+              {retryFeedback}
+            </p>
+          )}
         </div>
       </main>
 
