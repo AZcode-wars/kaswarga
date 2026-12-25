@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaswarga-shell-v4';
+const CACHE_NAME = 'kaswarga-shell-v5';
 const NAV_TIMEOUT_MS = 3500;
 const STATIC_ASSETS = [
   '/offline',
@@ -7,6 +7,33 @@ const STATIC_ASSETS = [
   '/icon-512.png',
   '/logo-mark.svg',
 ];
+
+async function preCacheOfflineShell() {
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.allSettled(
+    STATIC_ASSETS.map((asset) => cache.add(new Request(asset, { cache: 'reload' })))
+  );
+
+  try {
+    const offlineRes = await fetch('/offline', { cache: 'reload' });
+    if (offlineRes.ok) {
+      await cache.put('/offline', offlineRes.clone());
+      const html = await offlineRes.text();
+      const matches = html.match(/\/_next\/static\/[^"'\s\\<>]+/g) || [];
+      const uniqueAssets = Array.from(new Set(matches));
+      await Promise.allSettled(
+        uniqueAssets.map(async (assetUrl) => {
+          const existing = await cache.match(assetUrl);
+          if (!existing) {
+            await cache.add(assetUrl);
+          }
+        })
+      );
+    }
+  } catch {
+    // Ignore if offline during install
+  }
+}
 
 function offlineHtmlFallback() {
   return new Response(
@@ -28,9 +55,7 @@ function fetchWithNavTimeout(request, timeoutMs) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+    preCacheOfflineShell()
       .catch(() => {})
       .then(() => self.skipWaiting())
   );

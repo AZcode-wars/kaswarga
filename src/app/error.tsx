@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import Link from 'next/link';
 
 export default function ErrorPage({
   error,
@@ -32,12 +31,13 @@ export default function ErrorPage({
           >
             Coba Lagi
           </button>
-          <Link
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a
             href="/"
             className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Kembali ke Beranda
-          </Link>
+          </a>
         </div>
       </div>
     </main>
